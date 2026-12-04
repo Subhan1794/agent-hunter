@@ -54,7 +54,7 @@ The Kubernetes operator — the last item from the v0.4.0 "whole bug project" li
 
 - Custom resources `AgentHunterScan` / `AgentHunterPolicy` (v1alpha1, group `agenthunter.io`).
 - Stdlib-only controller (`urllib` for the Kubernetes API, no kubernetes client dependency): `--once` mode + watch mode with resync, cron schedules, status write-back (`phase`, `alertsFound`, `blockedSessions`).
-- Least-privilege RBAC, single-replica Deployment (`agent-hunter:0.5.0`), `python:3.12-slim` Dockerfile. Install with `kubectl apply -k operator/deploy`.
+- Least-privilege RBAC, single-replica Deployment (`agent-hunter:0.5.0`), `python:3.12-slim` Dockerfile. Install with `kubectl apply -k k8s_operator/deploy`.
 - Smoke test (`scripts/operator-smoke.sh`) proves the operator against a mock API server — no live cluster, no Docker.
 - Repo cleanup: the legacy `src/agent_hunter/` package directory is deleted.
 
@@ -67,7 +67,7 @@ Honest limits, unchanged from the release notes: the image is not built or publi
 
 ## Future
 
-- **Full Kubernetes operator.** DONE in v0.5.0 — custom resources, reconciliation, and the smoke test (`operator/`). The repo still ships plain deployment manifests (`integrations/k8s/`) for running the CLI in a cluster without the operator.
+- **Full Kubernetes operator.** DONE in v0.5.0 — custom resources, reconciliation, and the smoke test (`k8s_operator/`). The repo still ships plain deployment manifests (`integrations/k8s/`) for running the CLI in a cluster without the operator.
 - **Managed cloud service.** A hosted version would lower the barrier
   for teams without dedicated infrastructure — but it needs real
   infrastructure (hosting, multi-tenancy, billing), not just code.

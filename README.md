@@ -92,7 +92,7 @@ v0.5.0 adds the **Kubernetes operator** — the last item from the v0.4.0 "whole
 
 - **Custom resources (v1alpha1, `agenthunter.io`).** `AgentHunterScan` — one hunt run over a trace from a ConfigMap (`trace.jsonl`) or inline, with an optional baseline, config, and policy reference, plus `failOn` and a cron `schedule`. `AgentHunterPolicy` — reusable enforcement / budget / notifier settings a Scan references by name (see [Kubernetes Operator](#kubernetes-operator)).
 - **Stdlib-only controller.** The controller talks to the Kubernetes API with `urllib` — no kubernetes client dependency. It runs `--once` (process every due Scan and exit, used by the smoke test) or in watch mode (list → watch → re-list on a resync interval, default 60s). API errors never crash the loop.
-- **RBAC, Deployment, Dockerfile.** Least-privilege RBAC, single-replica Deployment (`agent-hunter:0.5.0`), `python:3.12-slim` image. Install with `kubectl apply -k operator/deploy` (see [docs/operator.md](docs/operator.md)).
+- **RBAC, Deployment, Dockerfile.** Least-privilege RBAC, single-replica Deployment (`agent-hunter:0.5.0`), `python:3.12-slim` image. Install with `kubectl apply -k k8s_operator/deploy` (see [docs/operator.md](docs/operator.md)).
 - **Operator smoke test.** `scripts/operator-smoke.sh` proves the operator against a mock API server — no live cluster, no Docker: `demo-scan` Failed with alerts, `healthy-scan` Succeeded with 0 alerts, `policy-scan` Failed with alerts and blocked session `evil`.
 - **Repo cleanup.** The legacy `src/agent_hunter/` package directory (kept alongside the renamed `src/agenthunter/` since v0.1.0) is deleted from the repo. No behavior changes — the installed package has been `agenthunter` since the rename.
 
@@ -275,7 +275,7 @@ Agent Hunter runs inside a cluster as a real controller — not just a Deploymen
 **Install** (needs a cluster and the built image — see the limits below):
 
 ```bash
-kubectl apply -k operator/deploy
+kubectl apply -k k8s_operator/deploy
 ```
 
 This installs the `AgentHunterScan` and `AgentHunterPolicy` CRDs (v1alpha1, group `agenthunter.io`), least-privilege RBAC, and a single-replica Deployment (`agent-hunter:0.5.0`) in namespace `agent-hunter`.
@@ -324,12 +324,12 @@ spec:
 
 ```bash
 bash scripts/operator-smoke.sh
-python operator/run_controller.py --once --api-server http://127.0.0.1:18080 --namespace default
+python k8s_operator/run_controller.py --once --api-server http://127.0.0.1:18080 --namespace default
 ```
 
 The controller is stdlib-only (`urllib` for the Kubernetes API — no kubernetes client dependency). In-cluster it uses the ServiceAccount token; locally it reads `--kubeconfig` (default `~/.kube/config`). `--once` processes every due Scan once and exits; the default mode lists, watches, and re-lists on a resync interval (default 60s) so cron schedules are honoured. A Scan is re-processed when its `metadata.generation` differs from `status.observedGeneration`, when it has never run, or when its cron fired since `status.lastRun`.
 
-**Honest limits:** the operator image is **not built or published** — no Docker in the dev sandbox, and the Deployment still references the local image name `agent-hunter:0.5.0` (replace it with your published image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.5.0`). **Single replica, no leader election** — a second replica would race on status updates, so run exactly one. **End-to-end behavior is unproven on a live cluster** — the smoke test proves the logic against the mock API server only; the CRDs, RBAC, and manifests are validated YAML, not cluster-applied. One quirk: the operator package shares its name with the Python stdlib `operator` module — `operator/run_controller.py` is the launcher that handles the collision (see [docs/operator.md](docs/operator.md#the-operator-name-collision)).
+**Honest limits:** the operator image is **not built or published** — no Docker in the dev sandbox, and the Deployment still references the local image name `agent-hunter:0.5.0` (replace it with your published image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.5.0`). **Single replica, no leader election** — a second replica would race on status updates, so run exactly one. **End-to-end behavior is unproven on a live cluster** — the smoke test proves the logic against the mock API server only; the CRDs, RBAC, and manifests are validated YAML, not cluster-applied. The operator package is named `k8s_operator` on purpose — `operator` is a Python stdlib module and a package with that name broke CI collection (see [docs/operator.md](docs/operator.md#why-k8s_operator-not-operator)).
 
 ---
 
@@ -453,7 +453,7 @@ Ready-made integration files live under `integrations/`:
 | Splunk | Configuration for ingesting Agent Hunter JSON output |
 | Elastic | Configuration for ingesting Agent Hunter JSON output |
 | Grafana | A dashboard template consuming the JSON output |
-| Kubernetes | A real operator under `operator/` — `AgentHunterScan` / `AgentHunterPolicy` CRDs, stdlib-only controller, RBAC + Deployment (`kubectl apply -k operator/deploy`). The plain manifests under `integrations/k8s/` remain for running the CLI in a cluster without the operator. See [Kubernetes Operator](#kubernetes-operator). |
+| Kubernetes | A real operator under `k8s_operator/` — `AgentHunterScan` / `AgentHunterPolicy` CRDs, stdlib-only controller, RBAC + Deployment (`kubectl apply -k k8s_operator/deploy`). The plain manifests under `integrations/k8s/` remain for running the CLI in a cluster without the operator. See [Kubernetes Operator](#kubernetes-operator). |
 
 See the `integrations/` README for setup notes per integration.
 

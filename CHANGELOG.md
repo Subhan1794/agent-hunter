@@ -13,7 +13,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- **Kubernetes operator (`operator/`).** Stdlib-only controller
+- **Kubernetes operator (`k8s_operator/`).** Stdlib-only controller
   (`urllib` for the Kubernetes API — no kubernetes client
   dependency) that watches `AgentHunterScan` CRs and runs the real
   in-process detection Pipeline for each one: the trace, baseline,
@@ -51,19 +51,18 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `imagePullPolicy: IfNotPresent`, namespace from
   `AGENT_HUNTER_NAMESPACE`); `python:3.12-slim` image that installs
   the package from the repo and runs
-  `operator/run_controller.py` as its entrypoint. Install with
-  `kubectl apply -k operator/deploy`.
+  `k8s_operator/run_controller.py` as its entrypoint. Install with
+  `kubectl apply -k k8s_operator/deploy`.
 - **Operator smoke test (`scripts/operator-smoke.sh`).** Validates
-  every operator YAML, proves the controller imports (including the
-  stdlib `operator` name-collision shim), and runs the controller
-  `--once` against the mock API server
-  (`operator/tests-stub/mock_apiserver.py`), asserting the seeded
+  every operator YAML, proves the controller imports, and runs the
+  controller `--once` against the mock API server
+  (`k8s_operator/tests-stub/mock_apiserver.py`), asserting the seeded
   scans land in the expected phases: `demo-scan` Failed with
   alerts, `healthy-scan` Succeeded with 0 alerts, `policy-scan`
   Failed with alerts and blocked session `evil`. Needs no live
   cluster and no Docker.
 - **Cron scheduling for scans.** Minimal 5-field cron matcher
-  (`operator/controller/cron.py`, stdlib only): `*`, lists,
+  (`k8s_operator/controller/cron.py`, stdlib only): `*`, lists,
   ranges, steps, month/weekday names, standard day-of-month /
   day-of-week semantics.
 
@@ -74,6 +73,26 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   v0.1.0 rename) is deleted from the repo. Repo cleanup only: the
   installed package has been `agenthunter` since the rename, so no
   import, CLI command, or behavior changes.
+
+### Fixed
+
+- **Operator package renamed `operator/` → `k8s_operator/`.** The
+  old name collided with the Python standard-library `operator`
+  module: plain `pytest` imports the stdlib module first (pytest's
+  own startup imports), so all three operator test files failed at
+  collection with `ModuleNotFoundError: No module named
+  'operator.controller'; 'operator' is not a package` (CI run #71).
+  `python -m pytest` masked it locally (the `-m` flag puts the repo
+  root first on `sys.path`), which is why it only showed up on CI.
+  The rename removes the collision entirely; the PEP 562 shim and
+  the launcher's `sys.modules` workaround are deleted with it.
+- **Bad `spec.schedule` no longer crashes the controller loop.** An
+  invalid cron expression raised `ValueError` out of
+  `should_process`, which `run()` did not catch — the whole watch
+  loop died. The schedule is now validated in `_run_scan`, so the
+  offending Scan fails with phase `Failed` and a clear message
+  instead (regression test
+  `test_bad_cron_fails_the_scan_not_the_loop`).
 
 ### Known limits (honest)
 

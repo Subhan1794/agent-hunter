@@ -5,18 +5,18 @@ Agent Hunter runs inside a cluster as a real controller — not just a Deploymen
 ## Install
 
 ```bash
-kubectl apply -k operator/deploy
+kubectl apply -k k8s_operator/deploy
 ```
 
 This installs, in namespace `agent-hunter`:
 
 - The `AgentHunterScan` and `AgentHunterPolicy` CRDs (v1alpha1, group `agenthunter.io`).
 - Least-privilege RBAC: a ServiceAccount, a ClusterRole (read Scans/Policies and ConfigMaps; write back Scan status only), and its binding.
-- A single-replica Deployment running `python /app/operator/run_controller.py --resync-seconds 60`.
+- A single-replica Deployment running `python /app/k8s_operator/run_controller.py --resync-seconds 60`.
 
 The image is `agent-hunter:0.5.0` with `imagePullPolicy: IfNotPresent` — **it is not built or published** (no Docker in the dev sandbox). Replace it with your published image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.5.0`, before applying in a real cluster. The namespace comes from the `AGENT_HUNTER_NAMESPACE` env var (default `agent-hunter`).
 
-To remove everything: `kubectl delete -k operator/deploy`.
+To remove everything: `kubectl delete -k k8s_operator/deploy`.
 
 ## AgentHunterScan
 
@@ -153,7 +153,7 @@ agent-hunter-operator --namespace agent-hunter [--kubeconfig PATH]
 
 Run modes: `--once` processes every due Scan once and exits; the default mode lists, watches, and re-lists forever. API errors never crash the loop — a failed Scan gets phase `Failed` with the error in `status.message`, and watch disconnects re-list with backoff. A connection failure at startup exits with code 2 (`cannot connect to Kubernetes`).
 
-The controller runs as a script, not a module: `python operator/run_controller.py` (the Deployment does this). See [The `operator` name collision](#the-operator-name-collision).
+The controller runs as a script, not a module: `python k8s_operator/run_controller.py` (the Deployment does this). The package is named `k8s_operator` on purpose — see [Why `k8s_operator`, not `operator`](#why-k8s_operator-not-operator).
 
 ## The smoke test
 
@@ -163,9 +163,9 @@ bash scripts/operator-smoke.sh
 
 Docker is not available in the dev sandbox, so this script is the runnable proof instead. It needs no live cluster and no Docker:
 
-1. Validates every operator YAML parses (`operator/crds/*.yaml`, `operator/deploy/*.yaml`).
-2. Proves the controller imports — including the stdlib `operator` name-collision shim, and that `from operator import attrgetter` still works afterwards.
-3. Runs the controller `--once` against the mock Kubernetes API stub (`operator/tests-stub/mock_apiserver.py`), asserting the seeded scans land in the expected phases:
+1. Validates every operator YAML parses (`k8s_operator/crds/*.yaml`, `k8s_operator/deploy/*.yaml`).
+2. Proves the controller imports, and that the stdlib `operator` module is untouched by our package.
+3. Runs the controller `--once` against the mock Kubernetes API stub (`k8s_operator/tests-stub/mock_apiserver.py`), asserting the seeded scans land in the expected phases:
    - `demo-scan` → `Failed` with alerts.
    - `healthy-scan` → `Succeeded` with 0 alerts.
    - `policy-scan` → `Failed` with alerts and `blockedSessions: ["evil"]` (the strict policy blocked session `evil`).
@@ -176,18 +176,25 @@ Exit code is 0 only if every step passes.
 
 | Proved by the smoke test | Needs a live cluster (unproven) |
 |---|---|
-| All operator YAMLs parse and carry the expected kinds | `kubectl apply -k operator/deploy` succeeds against a real API server |
-| The controller imports and the name-collision shim works | The image builds and runs in a Pod (`agent-hunter:0.5.0` is not built or published) |
+| All operator YAMLs parse and carry the expected kinds | `kubectl apply -k k8s_operator/deploy` succeeds against a real API server |
+| The controller imports cleanly | The image builds and runs in a Pod (`agent-hunter:0.5.0` is not built or published) |
 | Scan reconciliation end to end: list → run Pipeline → write status | Real watch streams, resync, and cron re-runs over time |
 | Policy overlay: enforcement blocks (`blockedSessions: ["evil"]` under the strict policy) | Webhook/SMTP delivery from inside a cluster (the seeded smoke-test policy carries no notifiers) |
 | Cron parsing and due-checks | Nothing else — the cron matcher is pure stdlib and unit-tested |
 
-## The `operator` name collision
+## Why `k8s_operator`, not `operator`
 
-The operator package shares its name with the Python standard library `operator` module. Two things keep that safe:
-
-1. `operator/__init__.py` re-exports the stdlib module's public names **lazily** via PEP 562 `__getattr__` (the stdlib file is read and executed into the package namespace on first access), so code that does `from operator import attrgetter` (`typing`, `collections`, `enum`, and friends) keeps working after this package is imported. The module imports nothing at the top level, so the lazy load can never deadlock on the import chain that triggered it.
-2. A Python that pre-loads the stdlib `operator` at startup (Debian's `sitecustomize` does) cannot import this package with a plain `import operator` — the launcher `operator/run_controller.py` drops the pre-loaded stdlib module from `sys.modules` first, puts the repo root on `sys.path`, and then imports the real controller. Always run the controller via the launcher, never via `python -m operator...`.
+The package was first named `operator`, the same as the Python
+standard-library `operator` module — and that broke CI: plain `pytest`
+imports the stdlib module first (pytest's own startup imports), so
+`from operator.controller import ...` failed at collection with
+`ModuleNotFoundError: No module named 'operator.controller';
+'operator' is not a package` (CI run #71, 2026-12-05). Running
+`python -m pytest` masked it locally (the `-m` flag puts the repo
+root first on `sys.path`), which is why the failure only showed up on
+CI. The fix was a rename, not a shim: the package is
+`k8s_operator`, which can never collide with the standard library.
+There is no name-collision workaround left in the code.
 
 ## Troubleshooting
 
