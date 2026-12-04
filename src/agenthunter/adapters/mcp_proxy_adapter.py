@@ -10,7 +10,45 @@ from typing import Any, Iterator
 
 from agenthunter.adapters.base import BaseAdapter
 from agenthunter.adapters.jsonl_adapter import _event_from_dict
+from agenthunter.models.alerts import Alert
 from agenthunter.models.events import AgentEvent
+
+
+class McpProxyEnforcer:
+    """Real-time enforcement for the MCP proxy path (v0.4.0).
+
+    The proxy asks this gate before executing each tool call: when
+    enforcement is enabled and the call's session already raised a
+    blocking alert, :meth:`check` returns a JSON-RPC error payload
+    the proxy returns to the agent *instead of* executing the call.
+    When enforcement is off (the default) it always returns None —
+    the call proceeds and the tool only ever alerts.
+
+    The enforcement helpers are imported lazily inside the methods:
+    a top-level import would be circular (``engine`` imports this
+    adapter through the pipeline), but by call time every module
+    is loaded.
+    """
+
+    def __init__(self, config: dict[str, Any] | None = None) -> None:
+        self.config = config or {}
+
+    @property
+    def enabled(self) -> bool:
+        """True only when the admin opted into enforcement."""
+        from agenthunter.engine.enforcement import enforcement_enabled
+
+        return enforcement_enabled(self.config)
+
+    def check(
+        self, session_id: str, alerts: list[Alert]
+    ) -> dict[str, Any] | None:
+        """Error payload to return instead of executing, or None."""
+        from agenthunter.engine.enforcement import block_error, blocked_sessions
+
+        if session_id not in blocked_sessions(alerts, self.config):
+            return None
+        return block_error(session_id, alerts)
 
 
 class McpProxyAdapter(BaseAdapter):

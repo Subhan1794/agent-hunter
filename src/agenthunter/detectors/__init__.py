@@ -11,6 +11,7 @@ from agenthunter.detectors.memory_poison import MemoryPoisonDetector
 from agenthunter.detectors.prompt_injection import PromptInjectionDetector
 from agenthunter.detectors.resource_abuse import ResourceAbuseDetector
 from agenthunter.detectors.rug_pull import RugPullDetector
+from agenthunter.detectors.secrets_leak import SecretsLeakDetector
 from agenthunter.detectors.tool_misuse import ToolMisuseDetector
 
 ALL_DETECTORS: list[type[BaseDetector]] = [
@@ -23,6 +24,7 @@ ALL_DETECTORS: list[type[BaseDetector]] = [
     PromptInjectionDetector,
     ResourceAbuseDetector,
     ContextTrapDetector,
+    SecretsLeakDetector,
 ]
 
 __all__ = [
@@ -36,5 +38,6 @@ __all__ = [
     "PromptInjectionDetector",
     "ResourceAbuseDetector",
     "RugPullDetector",
+    "SecretsLeakDetector",
     "ToolMisuseDetector",
 ]

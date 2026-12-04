@@ -10,7 +10,9 @@ from rich.console import Console
 
 from agenthunter.cli.formatters import format_output
 from agenthunter.engine.baseline import MIN_MATURE_BASELINE_EVENTS
+from agenthunter.engine.enforcement import enforcement_enabled
 from agenthunter.engine.pipeline import Pipeline
+from agenthunter.reporting.notifiers import notify
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 
@@ -36,6 +38,16 @@ def run(
         None,
         "--env",
         help="Environment name: default baseline becomes model-<env>.json",
+    ),
+    budget: Optional[int] = typer.Option(
+        None,
+        "--budget",
+        help="Per-session token budget (0 = disabled; overrides config)",
+    ),
+    notify_flag: bool = typer.Option(
+        False,
+        "--notify",
+        help="Send Critical/High alerts to configured notifiers (webhook URLs from config or env)",
     ),
 ) -> None:
     """Run detection against a telemetry file.
@@ -72,6 +84,12 @@ def run(
         policy_path=policy,
         env=env,
     )
+    # --budget overrides the config value for this run (0 disables).
+    if budget is not None:
+        if budget < 0:
+            typer.echo("Error: --budget must be >= 0", err=True)
+            raise typer.Exit(code=2)
+        pipeline.config.setdefault("budget", {})["max_tokens_per_session"] = budget
     # Baseline maturity warning, at hunt start. Printed only for the
     # human (rich) format: for json/sarif the warning would corrupt
     # the machine-readable output — those formats carry the same
@@ -82,26 +100,56 @@ def run(
             "alerts are low-confidence; train on more healthy traffic.[/yellow]"
         )
     result = pipeline.run(input)
+    blocked = result.blocked_sessions
+    # Enforcement notice is rich-only: printing it to stdout would
+    # corrupt machine-readable (json/sarif) output — the JSON report
+    # carries the same signal in summary.blocked_sessions instead.
+    if blocked and output == "rich" and enforcement_enabled(pipeline.config):
+        console.print(
+            "[red]Enforcement ON — blocked sessions: "
+            + ", ".join(sorted(blocked))
+            + "[/red]"
+        )
     if not result.alerts:
         if result.clean:
             # The rich renderer prints the clean message exactly once.
             format_output(
-                result.alerts, output, console=console, events=result.events,
+                result.alerts,
+                output,
+                console=console,
+                events=result.events,
                 output_path=output_path,
+                blocked_sessions=blocked,
             )
         else:
             # Inconclusive is NOT clean — surface the gate's reason.
             console.print(f"[yellow]Inconclusive — {result.clean_reason}[/yellow]")
             if output in ("json", "sarif"):
                 format_output(
-                    result.alerts, output, console=console, events=result.events,
+                    result.alerts,
+                    output,
+                    console=console,
+                    events=result.events,
                     output_path=output_path,
+                    blocked_sessions=blocked,
                 )
     else:
         format_output(
-            result.alerts, output, console=console, events=result.events,
+            result.alerts,
+            output,
+            console=console,
+            events=result.events,
             output_path=output_path,
+            blocked_sessions=blocked,
         )
+    if notify_flag:
+        sent = notify(result.alerts, pipeline.config)
+        if sent and output == "rich":
+            console.print(
+                "[green]Notifications: "
+                + ", ".join(f"{channel}={'ok' if ok else 'failed'}" for channel, ok in sent.items())
+                + "[/green]"
+            )
     threshold = SEVERITY_RANK[fail_on.lower()]
     if any(SEVERITY_RANK[a.severity] >= threshold for a in result.alerts):
         raise typer.Exit(code=1)

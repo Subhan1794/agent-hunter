@@ -8,7 +8,10 @@ from __future__ import annotations
 import typer
 
 from agenthunter.cli.commands import baseline as baseline_cmd
+from agenthunter.cli.commands import dashboard as dashboard_cmd
+from agenthunter.cli.commands import eval_cmd as eval_cmd
 from agenthunter.cli.commands import hunt as hunt_cmd
+from agenthunter.cli.commands import replay as replay_cmd
 from agenthunter.cli.commands import tui as tui_cmd
 from agenthunter.cli.commands import validate as validate_cmd
 from agenthunter.cli.commands import version as version_cmd
@@ -27,6 +30,9 @@ app.command("hunt")(hunt_cmd.run)
 app.command("validate")(validate_cmd.validate)
 app.command("version")(version_cmd.version)
 app.command("tui")(tui_cmd.run)
+app.command("dashboard")(dashboard_cmd.run)
+app.command("replay")(replay_cmd.run)
+app.command("eval")(eval_cmd.run)
 
 
 def main() -> None:

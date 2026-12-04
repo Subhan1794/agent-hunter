@@ -23,6 +23,7 @@ def format_output(
     console: Console | None = None,
     output_path: str | Path | None = None,
     events: list[AgentEvent] | None = None,
+    blocked_sessions: set[str] | None = None,
 ) -> str:
     """Render alerts in the requested format and return the rendered text."""
     if output not in FORMATS:
@@ -31,10 +32,12 @@ def format_output(
         )
     if output == "json":
         if output_path:
-            write_json_report(alerts, output_path, events)
+            write_json_report(alerts, output_path, events, blocked_sessions)
             typer.echo(f"JSON report written to {output_path}")
-            return json.dumps(build_json_report(alerts, events), indent=2)
-        text = json.dumps(build_json_report(alerts, events), indent=2)
+            return json.dumps(
+                build_json_report(alerts, events, blocked_sessions), indent=2
+            )
+        text = json.dumps(build_json_report(alerts, events, blocked_sessions), indent=2)
         typer.echo(text)
         return text
     if output == "sarif":

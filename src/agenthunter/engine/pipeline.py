@@ -23,6 +23,8 @@ from agenthunter.adapters.mcp_proxy_adapter import McpProxyAdapter
 from agenthunter.adapters.otel_adapter import OtelAdapter
 from agenthunter.detectors import ALL_DETECTORS
 from agenthunter.engine.baseline import MIN_MATURE_BASELINE_EVENTS, Baseline
+from agenthunter.engine.budget import budget_alerts, budget_max_tokens
+from agenthunter.engine.enforcement import blocked_sessions
 from agenthunter.engine.gates import apply_gates
 from agenthunter.engine.scorer import Scorer
 from agenthunter.models.alerts import Alert
@@ -94,12 +96,16 @@ class PipelineResult:
         anomalies: list[dict[str, Any]],
         clean: bool,
         clean_reason: str,
+        blocked_sessions: set[str] | None = None,
     ) -> None:
         self.events = events
         self.alerts = alerts
         self.anomalies = anomalies
         self.clean = clean
         self.clean_reason = clean_reason
+        # Sessions enforcement must block (empty unless the admin
+        # opted into enforcement and a blocking alert fired).
+        self.blocked_sessions: set[str] = set(blocked_sessions or set())
 
 
 class Pipeline:
@@ -195,6 +201,12 @@ class Pipeline:
             )
             for alert in alerts:
                 alert.confidence = "low"
+        # Token budget guard (v0.4.0): one Critical alert per session
+        # over budget, added before the gates so policy action and
+        # enforcement see it like any other alert.
+        max_tokens = budget_max_tokens(self.config)
+        if max_tokens > 0:
+            alerts.extend(budget_alerts(events, max_tokens))
         alerts, gate_verdict = apply_gates(alerts, events, detectors_ran=detectors_ran)
         alerts = self._apply_policy(alerts)
         clean = bool(gate_verdict.get("clean")) and not alerts
@@ -204,4 +216,5 @@ class Pipeline:
             anomalies=anomalies,
             clean=clean,
             clean_reason=str(gate_verdict.get("reason", "")),
+            blocked_sessions=blocked_sessions(alerts, self.config),
         )
