@@ -1,0 +1,65 @@
+# NOTE: this is a deployment manifest, NOT a Kubernetes operator.
+# It runs agent-hunter as a CronJob-style batch container (or a
+# one-shot Deployment) over a mounted traces volume. There is no
+# operator, CRD, or controller here — for scheduled runs, wrap this
+# Pod spec in a CronJob (see README.md).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-hunter
+  labels:
+    app: agent-hunter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-hunter
+  template:
+    metadata:
+      labels:
+        app: agent-hunter
+    spec:
+      containers:
+        - name: agent-hunter
+          # TODO: replace with your published image, e.g.
+          # ghcr.io/subhan1794/agent-hunter:0.3.0
+          image: agent-hunter:0.3.0
+          imagePullPolicy: IfNotPresent
+          command: ["agent-hunter", "hunt"]
+          args:
+            - "--input"
+            - "/traces/agent-trace.jsonl"
+            - "--baseline"
+            - "/config/baseline.json"
+            - "--config"
+            - "/config/config.yaml"
+            - "--format"
+            - "json"
+            - "--output"
+            - "/reports/report.json"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: traces
+              mountPath: /traces
+              readOnly: true
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: reports
+              mountPath: /reports
+      restartPolicy: Always
+      volumes:
+        - name: traces
+          persistentVolumeClaim:
+            claimName: agent-hunter-traces
+        - name: config
+          configMap:
+            name: agent-hunter-config
+        - name: reports
+          emptyDir: {}

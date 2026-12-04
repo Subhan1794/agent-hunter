@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-hunter"
-version = "0.2.0"
+version = "0.3.0"
 description = "Behavioral threat hunting for LLM agent pipelines"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -13,8 +13,9 @@ requires-python = ">=3.10"
 dependencies = [
     "pydantic>=2.0",          # Data models & validation
     "typer>=0.9",             # CLI framework
-    "rich>=13.0",             # Terminal output
+    "rich>=13.0",            # Terminal output
     "pyyaml>=6.0",            # Config parsing
+    "textual>=0.50",          # Interactive TUI (`agent-hunter tui`)
 ]
 
 [project.optional-dependencies]

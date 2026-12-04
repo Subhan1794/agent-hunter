@@ -1,0 +1,15 @@
+# Headless Service for the agent-hunter Deployment (no exposed port:
+# agent-hunter is a batch CLI, not a server). The Service exists so
+# other workloads can discover the pod by DNS if needed.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-hunter
+  labels:
+    app: agent-hunter
+spec:
+  clusterIP: None
+  selector:
+    app: agent-hunter
+  # No ports: agent-hunter is a batch CLI, not a server — the Service
+  # exists only for DNS discovery (a headless Service needs no ports).

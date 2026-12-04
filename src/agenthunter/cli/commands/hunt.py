@@ -20,7 +20,9 @@ def run(
     adapter: str = typer.Option(
         "jsonl", "--adapter", "-a", help="Adapter: jsonl, litellm, otel, mcp, mcp_proxy"
     ),
-    baseline: Path = typer.Option(..., "--baseline", "-b", help="Trained baseline .json"),
+    baseline: Optional[Path] = typer.Option(
+        None, "--baseline", "-b", help="Trained baseline .json"
+    ),
     output: str = typer.Option("rich", "--format", "-f", help="Output format: rich, json, sarif"),
     output_path: Optional[Path] = typer.Option(
         None, "--output", "-o", help="Write the json/sarif report to this file"
@@ -30,8 +32,19 @@ def run(
     ),
     config: Optional[Path] = typer.Option(None, "--config", help="YAML config file"),
     policy: Optional[Path] = typer.Option(None, "--policy", help="Sentinel policy JSON"),
+    env: Optional[str] = typer.Option(
+        None,
+        "--env",
+        help="Environment name: default baseline becomes model-<env>.json",
+    ),
 ) -> None:
-    """Run detection against a telemetry file."""
+    """Run detection against a telemetry file.
+
+    With --env NAME and no --baseline, the baseline is read from
+    model-<env>.json (per-environment baselines, e.g. dev vs prod),
+    and an [environments.<env>] section in the YAML config overlays
+    the top-level config for this run.
+    """
     console = Console()
     if fail_on.lower() not in SEVERITY_RANK:
         # Deterministic error: Click/Typer render BadParameter differently
@@ -43,8 +56,21 @@ def run(
             f"(choices: {sorted(SEVERITY_RANK)})"
         )
         raise typer.Exit(code=2)
+    # Per-environment baselines: --env NAME selects model-<env>.json
+    # when no explicit --baseline is given.
+    baseline_path: Path | None = baseline
+    if baseline_path is None:
+        if env:
+            baseline_path = Path(f"model-{env}.json")
+        else:
+            typer.echo("Error: provide --baseline or --env", err=True)
+            raise typer.Exit(code=2)
     pipeline = Pipeline(
-        adapter=adapter, baseline_path=baseline, config_path=config, policy_path=policy
+        adapter=adapter,
+        baseline_path=baseline_path,
+        config_path=config,
+        policy_path=policy,
+        env=env,
     )
     # Baseline maturity warning, at hunt start. Printed only for the
     # human (rich) format: for json/sarif the warning would corrupt

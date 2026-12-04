@@ -9,6 +9,7 @@ import typer
 
 from agenthunter.cli.commands import baseline as baseline_cmd
 from agenthunter.cli.commands import hunt as hunt_cmd
+from agenthunter.cli.commands import tui as tui_cmd
 from agenthunter.cli.commands import validate as validate_cmd
 from agenthunter.cli.commands import version as version_cmd
 
@@ -25,6 +26,7 @@ app.add_typer(baseline_app, name="baseline")
 app.command("hunt")(hunt_cmd.run)
 app.command("validate")(validate_cmd.validate)
 app.command("version")(version_cmd.version)
+app.command("tui")(tui_cmd.run)
 
 
 def main() -> None:
