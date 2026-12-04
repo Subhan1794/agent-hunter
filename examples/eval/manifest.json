@@ -1,0 +1,37 @@
+[
+  {
+    "file": "attack_goal_hijack.jsonl",
+    "label": "attack",
+    "expected_detector": "goal_hijack"
+  },
+  {
+    "file": "attack_exfiltration.jsonl",
+    "label": "attack",
+    "expected_detector": "exfiltration"
+  },
+  {
+    "file": "attack_prompt_injection.jsonl",
+    "label": "attack",
+    "expected_detector": "prompt_injection"
+  },
+  {
+    "file": "attack_context_trap.jsonl",
+    "label": "attack",
+    "expected_detector": "context_trap"
+  },
+  {
+    "file": "attack_secrets_leak.jsonl",
+    "label": "attack",
+    "expected_detector": "secrets_leak"
+  },
+  {
+    "file": "benign_healthy.jsonl",
+    "label": "benign",
+    "expected_detector": null
+  },
+  {
+    "file": "benign_two_step.jsonl",
+    "label": "benign",
+    "expected_detector": null
+  }
+]

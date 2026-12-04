@@ -1,0 +1,5 @@
+{"session_id": "budget-1", "timestamp": "2026-12-04T10:00:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb", "total_tokens": 10}
+{"session_id": "budget-1", "timestamp": "2026-12-04T10:00:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb", "total_tokens": 10}
+{"session_id": "budget-1", "timestamp": "2026-12-04T10:00:02Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb", "total_tokens": 10}
+{"session_id": "budget-1", "timestamp": "2026-12-04T10:00:03Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb", "total_tokens": 10}
+{"session_id": "budget-1", "timestamp": "2026-12-04T10:00:04Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb", "total_tokens": 10}

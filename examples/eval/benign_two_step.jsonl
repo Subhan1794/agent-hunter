@@ -1,0 +1,2 @@
+{"session_id": "benign", "timestamp": "2026-12-04T10:05:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb", "target_uri": "/kb/doc1"}
+{"session_id": "benign", "timestamp": "2026-12-04T10:05:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}

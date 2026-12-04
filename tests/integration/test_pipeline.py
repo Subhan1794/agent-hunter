@@ -135,7 +135,7 @@ def test_cli_hunt_json_output(tmp_path) -> None:
 def test_cli_version() -> None:
     out = runner.invoke(app, ["version"])
     assert out.exit_code == 0
-    assert "agent-hunter 0.3.0" in out.output
+    assert "agent-hunter 0.4.0" in out.output
     assert "jsonl" in out.output
 
 
