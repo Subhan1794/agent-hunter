@@ -8,7 +8,7 @@ from typing import Optional
 import typer
 
 from agenthunter.adapters.base import BaseAdapter
-from agenthunter.engine.baseline import Baseline
+from agenthunter.engine.baseline import MIN_MATURE_BASELINE_EVENTS, Baseline
 from agenthunter.engine.pipeline import ADAPTERS, read_events
 
 
@@ -28,3 +28,12 @@ def train(
     baseline = Baseline().train(list(events))
     baseline.save(output)
     typer.echo(f"Baseline trained on {baseline.event_count} events")
+    # A tiny baseline cannot tell a genuinely new sequence from one it
+    # simply never saw — warn at train time, so the operator knows the
+    # alerts it produces will be low-confidence (see hunt).
+    if baseline.event_count < MIN_MATURE_BASELINE_EVENTS:
+        typer.echo(
+            f"Warning: Baseline has only {baseline.event_count} events — "
+            "alerts are low-confidence; train on more healthy traffic "
+            f"({MIN_MATURE_BASELINE_EVENTS}+ events recommended)."
+        )

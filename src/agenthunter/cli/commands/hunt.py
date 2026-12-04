@@ -9,6 +9,7 @@ import typer
 from rich.console import Console
 
 from agenthunter.cli.formatters import format_output
+from agenthunter.engine.baseline import MIN_MATURE_BASELINE_EVENTS
 from agenthunter.engine.pipeline import Pipeline
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
@@ -45,6 +46,15 @@ def run(
     pipeline = Pipeline(
         adapter=adapter, baseline_path=baseline, config_path=config, policy_path=policy
     )
+    # Baseline maturity warning, at hunt start. Printed only for the
+    # human (rich) format: for json/sarif the warning would corrupt
+    # the machine-readable output — those formats carry the same
+    # signal per alert instead (confidence: "low").
+    if output == "rich" and pipeline.baseline.event_count < MIN_MATURE_BASELINE_EVENTS:
+        console.print(
+            f"[yellow]Warning: Baseline has only {pipeline.baseline.event_count} events — "
+            "alerts are low-confidence; train on more healthy traffic.[/yellow]"
+        )
     result = pipeline.run(input)
     if not result.alerts:
         if result.clean:

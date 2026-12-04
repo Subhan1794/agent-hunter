@@ -23,7 +23,7 @@ Output & Interface — CLI Alerts / SARIF / JSON / Web Dashboard (planned)
 - `models/` — Pydantic schemas (`AgentEvent`, `Alert`).
 - `adapters/` — one adapter per telemetry source, all implementing
   `BaseAdapter.parse(raw) -> Iterator[AgentEvent]`.
-- `engine/baseline.py` — 3-gram Counter model.
+- `engine/baseline.py` — 2-gram + 3-gram Counter model.
 - `engine/scorer.py` — unseen-gram scoring + CUSUM drift detection.
 - `engine/mapper.py` — sequence → MITRE ATLAS / OWASP ASI.
 - `engine/gates.py` — false-positive gate + negative-result gate.

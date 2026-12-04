@@ -13,6 +13,7 @@
 
 - [The Problem](#the-problem)
 - [Demo](#-demo)
+- [What's New in v0.2.0](#whats-new-in-v020)
 - [How It Works](#how-it-works)
 - [Detectors](#detectors)
 - [Adapters](#adapters)
@@ -61,6 +62,17 @@ Output — a **CRITICAL** alert for an unseen tool sequence (`read_file → http
 
 ---
 
+## What's New in v0.2.0
+
+- **Semantic exfiltration detection.** The old pair rule only fired for the exact tools `read_file` + an external POST tool, so `read_file → send_email` passed silently. The detector now classifies tools by role — read-like tools vs network-send-like tools — and flags **any** read → send pair in a session, regardless of the tool names.
+- **2-gram coverage.** The scorer now checks unseen **2-grams as well as 3-grams**, so a two-step exfiltration can no longer hide between 3-gram windows.
+- **Description-only rug pull.** A tool-description change now fires even when the event carries no schema (see [Rug pull fields](#rug-pull-fields)); with both fields present, the classic rule still applies.
+- **Baseline maturity.** Training on fewer than 20 events now prints a warning, and alerts raised against such a thin baseline are marked low-confidence (see [Baselines](#baselines)).
+- **Doc corrections.** `agent-hunter validate` validates a YAML config file (not a telemetry file); the detectors table now matches the code exactly (`memory_poison` AML.T0080, `rug_pull` AML.T0099 / ASI02, `drift` AML.T0019 / ASI01).
+- **New tests.** `goal_hijack` and `memory_poison` detectors and the `litellm`, `otel`, and `mcp_proxy` adapters are now covered by tests.
+
+---
+
 ## How It Works
 
 ```mermaid
@@ -85,12 +97,29 @@ flowchart LR
 | Detector | What it catches | Method | ATLAS | OWASP ASI |
 |---|---|---|---|---|
 | **goal_hijack** | Agent's goal silently redirected mid-run | KL divergence > 1.2 vs baseline goal distribution | AML.T0051 | ASI01 |
-| **tool_misuse** | Unseen / suspicious tool sequences, exfiltration chains | Unseen 3-gram tool sequences | AML.T0086 | ASI02 |
-| **memory_poison** | Poisoned memory or knowledge entries steering the agent | Anomaly score > mean + 3σ | AML.T0045 | ASI06 |
-| **rug_pull** | A tool's description changed after approval | SHA-256 hash of tool description vs approved hash | AML.T0020 | ASI03 |
-| **drift** | Agent stuck repeating the same action | Same tool call ≥ 3 repeats | AML.T0015 | ASI07 |
+| **tool_misuse** | Unseen / suspicious tool sequences, exfiltration chains | Unseen 2-gram and 3-gram tool sequences, plus semantic read → send pairs | AML.T0086 | ASI02 |
+| **memory_poison** | Poisoned memory or knowledge entries steering the agent | Anomaly score > mean + 3σ | AML.T0080 | ASI06 |
+| **rug_pull** | A tool's description changed after approval | SHA-256 description-hash change with identical schema hash (see [Rug pull fields](#rug-pull-fields)) | AML.T0099 | ASI02 |
+| **drift** | Agent stuck repeating the same action | Same tool call ≥ 3 repeats | AML.T0019 | ASI01 |
+
+> **Note:** `drift` and `goal_hijack` both map to ASI01 in the current scheme — a known mapping question, not a silent change.
 
 Every alert carries its detector, severity, ATLAS technique, OWASP ASI mapping, session, and evidence (the events that triggered it).
+
+### Baselines
+
+A baseline is only as good as the healthy traffic it was trained on. With a tiny baseline (for example the 3-event fixture), **any** new but legitimate sequence looks unseen and raises a `tool_misuse` alert — that is expected, not a bug. A real baseline needs substantial healthy traffic covering the agent's normal tool sequences.
+
+From v0.2.0, the tool warns when the baseline was trained on fewer than 20 events and marks alerts raised against such a small baseline as low-confidence, so a thin baseline cannot silently look authoritative.
+
+### Rug pull fields
+
+The `rug_pull` detector reads two fields from each event's raw payload:
+
+- `tool_description` — the tool's human-readable description (hashed with SHA-256)
+- `tool_schema` — the tool's input schema (hashed with SHA-256 as canonical JSON)
+
+In v0.1.0 the detector only fired when **both** fields were present and the description hash changed while the schema hash stayed identical — a description-only event silently produced nothing. From v0.2.0, a description change fires even when no schema is present; when both fields are present, the classic rule (description changed, schema identical) still applies.
 
 ---
 
@@ -162,7 +191,7 @@ agent-hunter hunt -i traces.jsonl -a jsonl -b model.json --fail-on high
 | `agent-hunter hunt` | Run detection against a telemetry file |
 | `agent-hunter baseline train` | Train a baseline from healthy telemetry |
 | `agent-hunter baseline validate` | Validate a baseline file |
-| `agent-hunter validate` | Validate a telemetry file against the schema |
+| `agent-hunter validate` | Validate a YAML config file (`--config`) and print the canonical JSON schemas |
 | `agent-hunter version` | Print the version |
 
 `hunt` options: `--input/-i` (telemetry file) · `--adapter/-a` (jsonl, litellm, otel, mcp, mcp_proxy) · `--baseline/-b` (trained `.json`) · `--format/-f` (rich, json, sarif) · `--output/-o` (write the report to a file) · `--fail-on` (exit 1 at this severity or higher: low, medium, high, critical) · `--config` (YAML config) · `--policy` (sentinel policy JSON).
