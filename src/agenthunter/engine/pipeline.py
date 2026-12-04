@@ -27,7 +27,7 @@ from agenthunter.engine.gates import apply_gates
 from agenthunter.engine.scorer import Scorer
 from agenthunter.models.alerts import Alert
 from agenthunter.models.events import AgentEvent
-from agenthunter.utils.config import load_config, load_policy
+from agenthunter.utils.config import apply_environment, load_config, load_policy
 from agenthunter.utils.logging import get_logger
 
 logger: logging.Logger = get_logger(__name__)
@@ -111,6 +111,7 @@ class Pipeline:
         baseline_path: str | Path | None = None,
         config_path: str | Path | None = None,
         policy_path: str | Path | None = None,
+        env: str | None = None,
     ) -> None:
         if isinstance(adapter, str):
             if adapter not in ADAPTERS:
@@ -119,6 +120,11 @@ class Pipeline:
         else:
             self.adapter = adapter
         self.config = load_config(config_path)
+        # Per-environment baselines (v0.3.0): an [environments.<env>]
+        # config section overlays the top-level config for this run.
+        if env:
+            self.config = apply_environment(self.config, env)
+        self.env = env
         self.baseline = Baseline.load(baseline_path) if baseline_path else Baseline()
         self.policy = load_policy(policy_path)
         self.scorer = Scorer(
@@ -164,6 +170,12 @@ class Pipeline:
             set_taxonomy = getattr(probe, "set_taxonomy", None)
             if callable(set_taxonomy):
                 set_taxonomy(self.config.get("taxonomy", {}))
+            # Detectors with their own config section (prompt
+            # injection, resource abuse, exfiltration, context trap)
+            # get the whole config to read it from.
+            configure = getattr(probe, "configure", None)
+            if callable(configure):
+                configure(self.config)
             alerts.extend(probe.detect(events, baseline=self.baseline, anomalies=anomalies))
         # De-duplicate identical (session, detector, atlas, message) alerts.
         unique: dict[tuple[str, str, str, str], Alert] = {}
