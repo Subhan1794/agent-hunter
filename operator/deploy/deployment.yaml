@@ -1,0 +1,45 @@
+# Deployment for the Agent Hunter operator controller.
+# One replica: the controller is a single watch loop; a second replica
+# would race on status updates (leader election is out of scope for
+# v0.5.0 — run exactly one).
+# The image entrypoint is operator/run_controller.py (see its header
+# for why it is a script, not `python -m operator...`).
+# Namespace comes from the AGENT_HUNTER_NAMESPACE env var; the
+# in-cluster API access uses the ServiceAccount token mounted by
+# Kubernetes automatically.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-hunter-operator
+  namespace: agent-hunter
+  labels:
+    app: agent-hunter-operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agent-hunter-operator
+  template:
+    metadata:
+      labels:
+        app: agent-hunter-operator
+    spec:
+      serviceAccountName: agent-hunter-operator
+      containers:
+        - name: controller
+          # TODO: replace with your published image, e.g.
+          # ghcr.io/subhan1794/agent-hunter-operator:0.5.0
+          image: agent-hunter:0.5.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "/app/operator/run_controller.py"]
+          args: ["--resync-seconds", "60"]
+          env:
+            - name: AGENT_HUNTER_NAMESPACE
+              value: agent-hunter
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"

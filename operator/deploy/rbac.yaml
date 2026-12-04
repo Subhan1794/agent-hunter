@@ -1,0 +1,47 @@
+# RBAC for the Agent Hunter operator.
+# Least privilege: the controller only needs to read AgentHunterScan /
+# AgentHunterPolicy CRs and ConfigMaps in the watched namespace, and
+# to write back Scan status. It never creates, deletes or edits any
+# other resource.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent-hunter-operator
+  namespace: agent-hunter
+  labels:
+    app: agent-hunter-operator
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agent-hunter-operator
+  labels:
+    app: agent-hunter-operator
+rules:
+  # Read AgentHunterScan and AgentHunterPolicy CRs.
+  - apiGroups: ["agenthunter.io"]
+    resources: ["agenthunterscans", "agenthunterpolicies"]
+    verbs: ["get", "list", "watch"]
+  # Write back scan results (status subresource only).
+  - apiGroups: ["agenthunter.io"]
+    resources: ["agenthunterscans/status"]
+    verbs: ["get", "update", "patch"]
+  # Read traces / baselines / configs from ConfigMaps.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: agent-hunter-operator
+  labels:
+    app: agent-hunter-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agent-hunter-operator
+subjects:
+  - kind: ServiceAccount
+    name: agent-hunter-operator
+    namespace: agent-hunter
