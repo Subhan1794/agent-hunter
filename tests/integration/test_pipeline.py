@@ -242,12 +242,9 @@ def test_cli_hunt_invalid_fail_on_errors(tmp_path) -> None:
         ],
     )
     assert hunt.exit_code == 2
-    # Click renders BadParameter differently across versions: older Click
-    # prints our message ("invalid --fail-on value: ..."), newer Click
-    # prints "Invalid value for '--fail-on': ...". Accept either.
-    assert ("invalid --fail-on" in hunt.output) or (
-        "Invalid value for '--fail-on'" in hunt.output
-    )
+    # The CLI prints this error itself as plain text (see hunt.py), so the
+    # message is identical on every Click/Typer/Rich version.
+    assert "invalid --fail-on value: 'banana'" in hunt.output
 
 
 def test_cli_hunt_invalid_format_errors(tmp_path) -> None:

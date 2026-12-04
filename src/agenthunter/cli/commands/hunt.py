@@ -33,9 +33,15 @@ def run(
     """Run detection against a telemetry file."""
     console = Console()
     if fail_on.lower() not in SEVERITY_RANK:
-        raise typer.BadParameter(
-            f"invalid --fail-on value: {fail_on!r} (choices: {sorted(SEVERITY_RANK)})"
+        # Deterministic error: Click/Typer render BadParameter differently
+        # across versions (and Rich re-wraps it), so print the message
+        # ourselves as plain text and exit 2 instead of relying on their
+        # rendering. This keeps the error identical on every version.
+        typer.echo(
+            f"Error: invalid --fail-on value: {fail_on!r} "
+            f"(choices: {sorted(SEVERITY_RANK)})"
         )
+        raise typer.Exit(code=2)
     pipeline = Pipeline(
         adapter=adapter, baseline_path=baseline, config_path=config, policy_path=policy
     )
