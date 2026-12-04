@@ -1,0 +1,2 @@
+{"session_id": "litellm-1", "timestamp": "2026-12-04T10:00:00Z", "user_api_key_user_id": "user-7", "agent_id": "agent-1", "model": "gpt-4o", "tool_calls": [{"tool_name": "search_kb", "timestamp": "2026-12-04T10:00:00Z"}, {"tool_name": "read_file", "timestamp": "2026-12-04T10:00:01Z", "target_uri": "/kb/doc1"}]}
+{"session_id": "litellm-1", "timestamp": "2026-12-04T10:00:02Z", "user_api_key_user_id": "user-7", "agent_id": "agent-1", "model": "gpt-4o", "tool_name": "search_kb"}
