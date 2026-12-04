@@ -3,6 +3,47 @@
 All notable changes to Agent Hunter are documented here. The format is based
 on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-04
+
+> v0.3.0 is in development; the items below are landing incrementally.
+> Detector classes for prompt injection and resource abuse are implemented;
+> pipeline wiring, the TUI, incremental learning, per-environment baselines,
+> integrations, and the context-trap detector are still landing.
+
+### Added
+
+- **Prompt-injection detector (planned).** Known injection patterns in tool
+  inputs and descriptions (11 default patterns, configurable via
+  `prompt_injection.patterns`). AML.T0051 / ASI01 / High.
+- **Resource-abuse detector (planned).** Per-session event-rate and token
+  totals vs the baseline (mean + 3σ, `resource_abuse.sigma` configurable);
+  stays silent when the baseline has no rate/token stats. AML.T0086 /
+  ASI02 / Medium.
+- **Context-trap / token-exhaustion detector (planned).** Protects an agent
+  sent to explore a target from planted token-draining fake content:
+  context flooding, giant repetitive outputs, recursive links, tar-pit
+  pages. The policy can BLOCK or pause the run when it fires.
+- **Exfiltration payload checks (planned).** Payload-size and
+  unknown-domain checks on top of the read → send pair rule.
+- **Incremental learning (planned).** Fold new healthy traffic into an
+  existing baseline so legitimate behavior drift stops raising false
+  positives.
+- **Per-environment baselines (planned).** Separate baselines per
+  deployment environment (`--env dev` vs `--env prod`).
+- **Interactive TUI (planned).** A Textual terminal UI (`agent-hunter tui`)
+  for exploring alerts and drilling into evidence.
+- **Integrations (planned).** Splunk and Elastic configurations, a Grafana
+  dashboard, and Kubernetes deployment manifests under `integrations/`
+  (a deployment manifest, not an operator).
+- **Tutorial: Catching an Agent Goal Hijack.** A runnable deep-dive in
+  `docs/tutorials/detecting-goal-hijack.md` (train, hijacked trace, KL
+  evidence, SOC next steps).
+- **Community page and Show and Tell.** `docs/community.md` plus a Show and
+  Tell section in the README; three `good first issue` issues filed
+  ([#1](https://github.com/Subhan1794/agent-hunter/issues/1),
+  [#2](https://github.com/Subhan1794/agent-hunter/issues/2),
+  [#3](https://github.com/Subhan1794/agent-hunter/issues/3)).
+
 ## [0.2.0] - 2026-12-04
 
 ### Fixed
