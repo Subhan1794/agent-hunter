@@ -1,7 +1,7 @@
-"""v0.5.0 operator reconcile tests (operator/controller/controller.py).
+"""v0.5.0 operator reconcile tests (k8s_operator/controller/controller.py).
 
 Runs the real AgentHunterController --once logic against the mock
-Kubernetes API server (operator/tests-stub/mock_apiserver.py) on an
+Kubernetes API server (k8s_operator/tests-stub/mock_apiserver.py) on an
 ephemeral port: a malicious scan fails with alerts, a healthy scan
 with a trained baseline succeeds with 0 alerts, a policy scan with
 enforcement on records blocked sessions, a scan with no trace source
@@ -14,18 +14,19 @@ import importlib.util
 import json
 import threading
 from datetime import datetime, timedelta, timezone
-from operator.controller.controller import (
-    AgentHunterController,
-    K8sClient,
-    main,
-)
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from k8s_operator.controller.controller import (
+    AgentHunterController,
+    K8sClient,
+    main,
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OPERATOR_ROOT = REPO_ROOT / "operator"
+OPERATOR_ROOT = REPO_ROOT / "k8s_operator"
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
 
 

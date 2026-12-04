@@ -1,4 +1,4 @@
-"""v0.5.0 K8sClient tests (operator/controller/controller.py).
+"""v0.5.0 K8sClient tests (k8s_operator/controller/controller.py).
 
 The client talks to the Kubernetes API over stdlib urllib only, so
 every test here runs against a mocked urlopen — no real API server is
@@ -12,10 +12,11 @@ import io
 import json
 import urllib.error
 import urllib.request
-from operator.controller.controller import K8sApiError, K8sClient
 from typing import Any
 
 import pytest
+
+from k8s_operator.controller.controller import K8sApiError, K8sClient
 
 API = "http://127.0.0.1:18080"
 

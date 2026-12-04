@@ -1,4 +1,4 @@
-"""v0.5.0 operator manifest tests (operator/crds + operator/deploy).
+"""v0.5.0 operator manifest tests (k8s_operator/crds + k8s_operator/deploy).
 
 Every YAML parses, has the right kind/name, the Scan CRD requires
 exactly one trace source (anyOf over traceConfigMap / traceInline),
@@ -15,7 +15,7 @@ from typing import Any
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OPERATOR_ROOT = REPO_ROOT / "operator"
+OPERATOR_ROOT = REPO_ROOT / "k8s_operator"
 
 
 def _load_all(path: Path) -> list[dict[str, Any]]:

@@ -3,10 +3,9 @@
 #
 # Docker is NOT available in the dev sandbox, so this script is the
 # runnable proof instead: it validates every operator YAML, proves the
-# controller imports (including the stdlib `operator` name-collision
-# shim), and runs the controller --once against the mock Kubernetes
-# API stub, asserting the seeded scans land in the expected phases.
-# Run from the repo root:
+# controller imports, and runs the controller --once against the mock
+# Kubernetes API stub, asserting the seeded scans land in the expected
+# phases. Run from the repo root:
 #
 #   bash scripts/operator-smoke.sh
 #
@@ -25,11 +24,11 @@ import yaml
 from pathlib import Path
 
 files = [
-    "operator/crds/agenthunterscan.yaml",
-    "operator/crds/agenthunterpolicy.yaml",
-    "operator/deploy/rbac.yaml",
-    "operator/deploy/deployment.yaml",
-    "operator/deploy/kustomization.yaml",
+    "k8s_operator/crds/agenthunterscan.yaml",
+    "k8s_operator/crds/agenthunterpolicy.yaml",
+    "k8s_operator/deploy/rbac.yaml",
+    "k8s_operator/deploy/deployment.yaml",
+    "k8s_operator/deploy/kustomization.yaml",
 ]
 for name in files:
     docs = list(yaml.safe_load_all(Path(name).read_text(encoding="utf-8")))
@@ -40,15 +39,15 @@ for name in files:
 print("YAML parse OK")
 EOF
 
-echo "== 2. Controller imports (stdlib operator shim) =="
-$PY -c "import operator.controller.controller; print('  controller import OK')"
+echo "== 2. Controller imports =="
+$PY -c "import k8s_operator.controller.controller; print('  controller import OK')"
 $PY -c "
-import operator.controller.controller  # noqa: F401  (import order matters)
+import k8s_operator.controller.controller  # noqa: F401  (import order matters)
 from operator import attrgetter, itemgetter
 from types import SimpleNamespace
 assert attrgetter('x')(SimpleNamespace(x=42)) == 42
 assert itemgetter(0)([7]) == 7
-print('  stdlib operator names still work after importing our package')
+print('  stdlib operator module is untouched by our package')
 "
 
 echo "== 3. Controller --once against the mock API server =="
@@ -56,7 +55,7 @@ WORKDIR="$(mktemp -d)"
 STATUS_LOG="$WORKDIR/status.jsonl"
 trap 'kill ${MOCK_PID:-} 2>/dev/null || true; rm -rf "$WORKDIR"' EXIT
 
-$PY operator/tests-stub/mock_apiserver.py --port 18080 --status-log "$STATUS_LOG" > "$WORKDIR/mock.log" 2>&1 &
+$PY k8s_operator/tests-stub/mock_apiserver.py --port 18080 --status-log "$STATUS_LOG" > "$WORKDIR/mock.log" 2>&1 &
 MOCK_PID=$!
 # Wait for the stub to listen (max 10s).
 for _ in $(seq 1 20); do
@@ -66,7 +65,7 @@ for _ in $(seq 1 20); do
     sleep 0.5
 done
 
-$PY -m operator.controller.controller \
+$PY -m k8s_operator.controller.controller \
     --once \
     --api-server http://127.0.0.1:18080 \
     --namespace default \

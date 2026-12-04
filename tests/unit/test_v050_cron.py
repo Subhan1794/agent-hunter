@@ -1,4 +1,4 @@
-"""v0.5.0 cron matcher tests (operator/controller/cron.py).
+"""v0.5.0 cron matcher tests (k8s_operator/controller/cron.py).
 
 Covers the 5-field matcher the operator uses for Scan schedules:
 wildcards, lists, ranges, steps, month/weekday names, the DOM/DOW
@@ -8,9 +8,10 @@ either-match rule, invalid expressions, and cron_due.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from operator.controller.cron import cron_due, cron_matches, parse_cron
 
 import pytest
+
+from k8s_operator.controller.cron import cron_due, cron_matches, parse_cron
 
 # 2026-12-05 is a Saturday; 12-06 Sunday, 12-07 Monday, 12-08 Tuesday,
 # 12-15 Tuesday. (Verified against the calendar, not assumed.)
