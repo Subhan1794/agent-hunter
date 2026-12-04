@@ -22,7 +22,7 @@ from agenthunter.adapters.litellm_adapter import LiteLLMAdapter
 from agenthunter.adapters.mcp_proxy_adapter import McpProxyAdapter
 from agenthunter.adapters.otel_adapter import OtelAdapter
 from agenthunter.detectors import ALL_DETECTORS
-from agenthunter.engine.baseline import Baseline
+from agenthunter.engine.baseline import MIN_MATURE_BASELINE_EVENTS, Baseline
 from agenthunter.engine.gates import apply_gates
 from agenthunter.engine.scorer import Scorer
 from agenthunter.models.alerts import Alert
@@ -159,6 +159,11 @@ class Pipeline:
             if not enabled.get(probe.name, {}).get("enabled", True):
                 continue
             detectors_ran += 1
+            # Detectors with a semantic taxonomy (exfiltration,
+            # tool_misuse) get the configured read/send tool lists.
+            set_taxonomy = getattr(probe, "set_taxonomy", None)
+            if callable(set_taxonomy):
+                set_taxonomy(self.config.get("taxonomy", {}))
             alerts.extend(probe.detect(events, baseline=self.baseline, anomalies=anomalies))
         # De-duplicate identical (session, detector, atlas, message) alerts.
         unique: dict[tuple[str, str, str, str], Alert] = {}
@@ -167,6 +172,17 @@ class Pipeline:
                 (alert.session_id, alert.detector, alert.atlas_technique, alert.message), alert
             )
         alerts = list(unique.values())
+        # Baseline maturity: a baseline trained on very few events
+        # cannot tell a genuinely new sequence from one it simply
+        # never saw, so its alerts are low-confidence.
+        if self.baseline.event_count < MIN_MATURE_BASELINE_EVENTS:
+            logger.warning(
+                "Baseline has only %d events — alerts are low-confidence; "
+                "train on more healthy traffic",
+                self.baseline.event_count,
+            )
+            for alert in alerts:
+                alert.confidence = "low"
         alerts, gate_verdict = apply_gates(alerts, events, detectors_ran=detectors_ran)
         alerts = self._apply_policy(alerts)
         clean = bool(gate_verdict.get("clean")) and not alerts

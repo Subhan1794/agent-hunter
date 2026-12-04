@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from agenthunter import __version__
 from agenthunter.models.alerts import Alert
 from agenthunter.models.events import AgentEvent
 
@@ -16,7 +17,7 @@ def build_json_report(
     """Build a machine-readable JSON report."""
     return {
         "tool": "agent-hunter",
-        "version": "0.1.0",
+        "version": __version__,
         "summary": {
             "events": len(events or []),
             "alerts": len(alerts),

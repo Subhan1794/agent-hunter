@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from agenthunter.models.events import AgentEvent
 
 Severity = Literal["low", "medium", "high", "critical"]
+Confidence = Literal["low", "medium", "high"]
 
 
 class Alert(BaseModel):
@@ -29,6 +30,10 @@ class Alert(BaseModel):
     score: float
     evidence: list[AgentEvent] = Field(default_factory=list)
     message: str
+    # How much to trust this alert. "high" for a mature baseline;
+    # the pipeline downgrades to "low" when the baseline was trained
+    # on very few events (see MIN_MATURE_BASELINE_EVENTS).
+    confidence: Confidence = "high"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     action: Optional[str] = None
     notify: Optional[str] = None

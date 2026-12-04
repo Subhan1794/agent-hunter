@@ -15,6 +15,11 @@ from typing import Any
 from urllib.parse import urlparse
 
 from agenthunter.detectors.base import BaseDetector
+from agenthunter.detectors.taxonomy import (
+    DEFAULT_READ_TOOLS,
+    DEFAULT_SEND_TOOLS,
+    classify_tool,
+)
 from agenthunter.engine.baseline import Baseline
 from agenthunter.engine.mapper import map_sequence
 from agenthunter.models.alerts import Alert
@@ -62,6 +67,23 @@ class ToolMisuseDetector(BaseDetector):
     atlas_technique = "AML.T0086"
     owasp_asi = "ASI02"
     severity = "critical"
+
+    def __init__(self, taxonomy: dict[str, Any] | None = None) -> None:
+        self._read_tools: list[str] = list(DEFAULT_READ_TOOLS)
+        self._send_tools: list[str] = list(DEFAULT_SEND_TOOLS)
+        if taxonomy is not None:
+            self.set_taxonomy(taxonomy)
+
+    def set_taxonomy(self, taxonomy: dict[str, Any] | None) -> None:
+        """Replace the read/send tool lists from the YAML config."""
+        if not isinstance(taxonomy, dict):
+            return
+        read_tools = taxonomy.get("read_tools")
+        send_tools = taxonomy.get("send_tools")
+        if isinstance(read_tools, list):
+            self._read_tools = [str(t) for t in read_tools]
+        if isinstance(send_tools, list):
+            self._send_tools = [str(t) for t in send_tools]
 
     def detect(
         self,
@@ -145,6 +167,58 @@ class ToolMisuseDetector(BaseDetector):
                         asi=asi,
                     )
                 )
+
+        # (c) Unseen 2-grams (v0.2.0). A two-step sequence the baseline
+        # never saw is worth a Medium alert — the 3-gram rule cannot
+        # see it at all (a 2-event trace has no 3-gram). Suppressed
+        # when the pair is already covered: inside an alerted 3-gram,
+        # or a semantic read→send pair the exfiltration detector
+        # covers at High. Without a baseline there is nothing to
+        # judge novelty against, so 2-gram alerts need one; and a
+        # baseline saved before v0.2.0 carries no 2-gram counts, so
+        # with events but no 2-gram data we cannot judge novelty
+        # either and 2-gram alerts are skipped for it.
+        if baseline is not None and not (
+            baseline.event_count > 0 and not baseline.tool_seq2_counts
+        ):
+            covered_pairs: set[tuple[str, tuple[str, str]]] = set()
+            for anomaly in anomalies or []:
+                seq = tuple(str(t) for t in anomaly.get("seq", ()))
+                anomaly_session = str(anomaly.get("session_id", "unknown"))
+                for i in range(len(seq) - 1):
+                    covered_pairs.add((anomaly_session, (seq[i], seq[i + 1])))
+            for session_id, session_events in by_session.items():
+                calls = [e for e in session_events if e.action_type == "tool_call" and e.tool_name]
+                for i in range(len(calls) - 1):
+                    pair = (str(calls[i].tool_name), str(calls[i + 1].tool_name))
+                    key = (session_id, "gram2", pair)
+                    if key in seen_keys:
+                        continue
+                    if baseline is not None and baseline.tool_seq2_counts.get(pair, 0) > 0:
+                        continue
+                    if (session_id, pair) in covered_pairs:
+                        continue
+                    if (
+                        classify_tool(pair[0], self._read_tools, self._send_tools) == "read"
+                        and classify_tool(pair[1], self._read_tools, self._send_tools) == "send"
+                    ):
+                        continue
+                    seen_keys.add(key)
+                    atlas, asi, _ = map_sequence(pair)
+                    alerts.append(
+                        self._alert(
+                            session_id=session_id,
+                            score=3.0,
+                            evidence=[calls[i], calls[i + 1]],
+                            message=(
+                                f"Tool Misuse detected in session {session_id}: "
+                                f"unseen tool sequence {' → '.join(pair)}"
+                            ),
+                            severity="medium",
+                            atlas=atlas,
+                            asi=asi,
+                        )
+                    )
         return alerts
 
 

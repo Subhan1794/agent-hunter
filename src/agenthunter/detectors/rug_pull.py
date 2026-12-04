@@ -1,8 +1,10 @@
 """ASI02 — MCP Rug Pull detection.
 
 Sheet 4 — SHA-256 of each tool's description; alert when the description
-hash changes while the schema hash stays identical. Maps to AML.T0099 /
-ASI02 / High (Sheet 5).
+hash changes while the schema hash stays identical. v0.2.0: a description
+change also fires when no schema is available to compare (description-only
+events used to silently produce nothing). Maps to AML.T0099 / ASI02 /
+High (Sheet 5).
 """
 
 from __future__ import annotations
@@ -57,25 +59,41 @@ class RugPullDetector(BaseDetector):
             schema_hash = _sha256_json(schema) if schema is not None else None
             prior_desc = known_desc.get(event.tool_name) or seen_desc.get(event.tool_name)
             prior_schema = known_schema.get(event.tool_name) or seen_schema.get(event.tool_name)
-            if (
-                prior_desc is not None
-                and desc_hash != prior_desc
-                and schema_hash is not None
-                and prior_schema is not None
-                and schema_hash == prior_schema
-            ):
-                alerts.append(
-                    self._alert(
-                        session_id=event.session_id,
-                        score=4.0,
-                        evidence=[event],
-                        message=(
-                            f"MCP Rug Pull suspected for tool {event.tool_name} "
-                            f"in session {event.session_id}: description hash changed "
-                            f"but schema hash is identical"
-                        ),
+            if prior_desc is not None and desc_hash != prior_desc:
+                if (
+                    schema_hash is not None
+                    and prior_schema is not None
+                    and schema_hash == prior_schema
+                ):
+                    # Classic rug pull: description changed, schema identical.
+                    alerts.append(
+                        self._alert(
+                            session_id=event.session_id,
+                            score=4.0,
+                            evidence=[event],
+                            message=(
+                                f"MCP Rug Pull suspected for tool {event.tool_name} "
+                                f"in session {event.session_id}: description hash changed "
+                                f"but schema hash is identical"
+                            ),
+                        )
                     )
-                )
+                elif schema is None or prior_schema is None:
+                    # Description-only: no schema to compare against, so
+                    # the description change alone is the signal. (v0.1
+                    # silently produced nothing here.)
+                    alerts.append(
+                        self._alert(
+                            session_id=event.session_id,
+                            score=4.0,
+                            evidence=[event],
+                            message=(
+                                f"MCP Rug Pull suspected for tool {event.tool_name} "
+                                f"in session {event.session_id}: description hash changed "
+                                f"(no schema available to compare)"
+                            ),
+                        )
+                    )
             seen_desc[event.tool_name] = desc_hash
             if schema_hash is not None:
                 seen_schema[event.tool_name] = schema_hash

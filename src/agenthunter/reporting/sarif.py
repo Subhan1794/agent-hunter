@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from agenthunter import __version__
 from agenthunter.models.alerts import Alert
 
 SARIF_VERSION = "2.1.0"
@@ -50,6 +51,7 @@ def build_sarif(alerts: list[Alert], tool_name: str = "AgentHunter") -> dict[str
                 ],
                 "properties": {
                     "severity": alert.severity,
+                    "confidence": alert.confidence,
                     "atlas": alert.atlas_technique,
                     "owasp_asi": alert.owasp_asi,
                     "score": alert.score,
@@ -65,7 +67,7 @@ def build_sarif(alerts: list[Alert], tool_name: str = "AgentHunter") -> dict[str
                 "tool": {
                     "driver": {
                         "name": tool_name,
-                        "version": "0.1.0",
+                        "version": __version__,
                         "informationUri": "https://github.com/Subhan1794/agent-hunter",
                         "rules": list(rules.values()),
                     }

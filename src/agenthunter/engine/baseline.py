@@ -22,6 +22,12 @@ from agenthunter.models.events import AgentEvent
 
 NGRAM = 3
 
+# A baseline trained on fewer events than this is "immature": alerts
+# raised against it are low-confidence (the pipeline downgrades them
+# and the CLI warns). A tiny baseline cannot tell a genuinely new
+# sequence from one it simply never saw.
+MIN_MATURE_BASELINE_EVENTS = 20
+
 _BASELINE_FORMAT = "agent-hunter-baseline"
 _BASELINE_VERSION = 1
 
@@ -35,6 +41,11 @@ class Baseline:
 
     def __init__(self) -> None:
         self.tool_seq_counts: Counter[tuple[str, ...]] = Counter()
+        # 2-gram counts, for the unseen-2-gram detector. A baseline file
+        # saved before v0.2.0 has no 2-gram data; load() leaves this
+        # empty and the detector treats that as "cannot judge" (skips
+        # 2-gram alerts) rather than "everything is unseen".
+        self.tool_seq2_counts: Counter[tuple[str, str]] = Counter()
         self.tool_freq: Counter[str] = Counter()
         self.event_count: int = 0
         self.session_count: int = 0
@@ -55,6 +66,8 @@ class Baseline:
             self.tool_freq.update(tools)
             for i in range(len(tools) - NGRAM + 1):
                 self.tool_seq_counts[tuple(tools[i : i + NGRAM])] += 1
+            for i in range(len(tools) - 1):
+                self.tool_seq2_counts[(tools[i], tools[i + 1])] += 1
             self.write_memory_counts.append(sum(1 for t in tools if t == "write_memory"))
             for event in ordered:
                 desc = event.raw.get("tool_description")
@@ -90,6 +103,10 @@ class Baseline:
                 {"seq": list(seq), "count": count}
                 for seq, count in sorted(self.tool_seq_counts.items())
             ],
+            "tool_seq2_counts": [
+                {"seq": list(seq), "count": count}
+                for seq, count in sorted(self.tool_seq2_counts.items())
+            ],
             "tool_freq": dict(sorted(self.tool_freq.items())),
             "write_memory_counts": list(self.write_memory_counts),
             "tool_desc_hashes": dict(sorted(self.tool_desc_hashes.items())),
@@ -122,6 +139,15 @@ class Baseline:
                 tuple(str(t) for t in entry["seq"]): int(entry["count"])
                 for entry in state.get("tool_seq_counts", [])
                 if isinstance(entry, dict) and isinstance(entry.get("seq"), list)
+            }
+        )
+        obj.tool_seq2_counts = Counter(
+            {
+                (str(entry["seq"][0]), str(entry["seq"][1])): int(entry["count"])
+                for entry in state.get("tool_seq2_counts", [])
+                if isinstance(entry, dict)
+                and isinstance(entry.get("seq"), list)
+                and len(entry["seq"]) == 2
             }
         )
         obj.tool_freq = Counter(
