@@ -1,0 +1,6 @@
+services:
+  agent-hunter:
+    build: .
+    volumes:
+      - ./data:/data
+    command: hunt -i /data/traces.jsonl -a jsonl -b /data/model.pkl

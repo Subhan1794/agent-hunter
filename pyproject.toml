@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-hunter"
+version = "0.1.0"
+description = "Behavioral threat hunting for LLM agent pipelines"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Muhammad Subhan", email = "subhanashfaq66@gmail.com" }]
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.0",          # Data models & validation
+    "typer>=0.9",             # CLI framework
+    "rich>=13.0",             # Terminal output
+    "pyyaml>=6.0",            # Config parsing
+    "scikit-learn>=1.3",      # IsolationForest / baseline model
+    "numpy>=1.24",            # Numerical operations
+    "pandas>=2.0",            # Data manipulation (for telemetry)
+    "jinja2>=3.1",            # SARIF/report templating
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov",
+    "ruff",                    # Lint
+    "mypy",                    # Type checking
+    "pre-commit",
+]
+dashboard = [
+    "fastapi>=0.100",          # Web dashboard (future)
+    "uvicorn",
+]
+
+[project.scripts]
+agent-hunter = "agent_hunter.cli.main:app"
+
+[project.urls]
+Homepage = "https://github.com/Subhan1794/agent-hunter"
+Repository = "https://github.com/Subhan1794/agent-hunter"
+Issues = "https://github.com/Subhan1794/agent-hunter/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+
+[tool.mypy]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "yaml"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
