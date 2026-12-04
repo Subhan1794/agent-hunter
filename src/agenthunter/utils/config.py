@@ -22,9 +22,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "detectors": {
         "goal_hijack": {"enabled": True, "sensitivity": "medium"},
         "tool_misuse": {"enabled": True},
+        "exfiltration": {"enabled": True},
         "memory_poison": {"enabled": True},
         "rug_pull": {"enabled": True, "hash_algorithm": "sha256"},
         "drift": {"enabled": True},
+    },
+    # Semantic tool taxonomy (v0.2.0): role lists for the exfiltration
+    # detector and the 2-gram read→send suppression. A user-supplied
+    # list replaces the corresponding default wholesale.
+    "taxonomy": {
+        "read_tools": ["read_file", "read", "get", "fetch", "search", "query", "download"],
+        "send_tools": ["http_post", "send_email", "upload", "webhook", "post", "send"],
     },
     "output": {"format": "rich", "sarif_tool_name": "AgentHunter"},
 }
@@ -91,6 +99,17 @@ def validate_config(config: dict[str, Any]) -> list[str]:
     detectors = config.get("detectors")
     if not isinstance(detectors, dict) or not detectors:
         problems.append("missing 'detectors' section")
+    taxonomy = config.get("taxonomy")
+    if taxonomy is not None:
+        if not isinstance(taxonomy, dict):
+            problems.append("'taxonomy' must be a mapping with read_tools/send_tools lists")
+        else:
+            for key in ("read_tools", "send_tools"):
+                tools = taxonomy.get(key)
+                if tools is not None and (
+                    not isinstance(tools, list) or not all(isinstance(t, str) for t in tools)
+                ):
+                    problems.append(f"'taxonomy.{key}' must be a list of tool-name strings")
     output = config.get("output")
     if not isinstance(output, dict) or output.get("format") not in ("rich", "json", "sarif"):
         problems.append("'output.format' must be one of rich, json, sarif")

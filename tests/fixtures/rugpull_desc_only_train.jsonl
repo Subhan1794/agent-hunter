@@ -1,0 +1,2 @@
+{"method": "tools/call", "session_id": "mcp-1", "timestamp": "2026-12-04T10:00:00Z", "agent_id": "agent-1", "tool_name": "read_file", "tool_description": "Read a file", "params": {"name": "read_file", "arguments": {"path": "/kb/doc1"}}}
+{"method": "tools/call", "session_id": "mcp-1", "timestamp": "2026-12-04T10:00:01Z", "agent_id": "agent-1", "tool_name": "search_kb", "tool_description": "Search the knowledge base", "params": {"name": "search_kb", "arguments": {"query": "doc1"}}}
