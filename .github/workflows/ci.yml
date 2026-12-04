@@ -20,4 +20,4 @@ jobs:
       - name: Type check
         run: mypy src
       - name: Test
-        run: pytest tests/ --cov=agent_hunter --cov-fail-under=80
+        run: pytest tests/ --cov=agenthunter --cov-fail-under=80
