@@ -1,0 +1,1 @@
+{"policy_name":"default","rules":[{"action":"block","match":{"atlas":"AML.T0086","severity":"critical"},"notify":"soc@example.com"}]}
