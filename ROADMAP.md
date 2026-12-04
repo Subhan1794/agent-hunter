@@ -48,12 +48,26 @@ items are implemented and wired into the CLI:
 - Eval benchmark (`agent-hunter eval` with labeled traces under
   `examples/eval/`).
 
+## v0.5.0 — current release
+
+The Kubernetes operator — the last item from the v0.4.0 "whole bug project" list. Agent Hunter now runs inside a cluster as a real controller:
+
+- Custom resources `AgentHunterScan` / `AgentHunterPolicy` (v1alpha1, group `agenthunter.io`).
+- Stdlib-only controller (`urllib` for the Kubernetes API, no kubernetes client dependency): `--once` mode + watch mode with resync, cron schedules, status write-back (`phase`, `alertsFound`, `blockedSessions`).
+- Least-privilege RBAC, single-replica Deployment (`agent-hunter:0.5.0`), `python:3.12-slim` Dockerfile. Install with `kubectl apply -k operator/deploy`.
+- Smoke test (`scripts/operator-smoke.sh`) proves the operator against a mock API server — no live cluster, no Docker.
+- Repo cleanup: the legacy `src/agent_hunter/` package directory is deleted.
+
+Honest limits, unchanged from the release notes: the image is not built or published (no Docker in the sandbox); single replica, no leader election; end-to-end behavior unproven on a live cluster.
+
+## Known unproven (not code gaps — proof gaps)
+
+- **Docker live-build.** The operator image and the main Dockerfile have never been built live — no Docker in the dev sandbox. `scripts/docker-smoke.sh` and `scripts/operator-smoke.sh` exist; the former is untested live.
+- **Integrations live-runs.** The Splunk / Elastic / Grafana / K8s integration configs are syntactically validated only — never run against live instances.
+
 ## Future
 
-- **Full Kubernetes operator.** The repo already ships deployment
-  manifests (`integrations/k8s/`) — a manifest, not an operator. A real
-  operator (custom resources, reconciliation, auto-scaling the hunter
-  per namespace) is a bigger build and comes after v0.4.0.
+- **Full Kubernetes operator.** DONE in v0.5.0 — custom resources, reconciliation, and the smoke test (`operator/`). The repo still ships plain deployment manifests (`integrations/k8s/`) for running the CLI in a cluster without the operator.
 - **Managed cloud service.** A hosted version would lower the barrier
   for teams without dedicated infrastructure — but it needs real
   infrastructure (hosting, multi-tenancy, billing), not just code.

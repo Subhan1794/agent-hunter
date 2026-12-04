@@ -3,6 +3,91 @@
 All notable changes to Agent Hunter are documented here. The format is based
 on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0] - 2026-12-05
+
+> v0.5.0 adds the Kubernetes operator — the remaining item from the
+> v0.4.0 "whole bug project" list. Agent Hunter now runs inside a
+> cluster as a real controller: custom resources, reconciliation, and
+> the same in-process detection Pipeline as the CLI, with no
+> duplicated detection logic.
+
+### Added
+
+- **Kubernetes operator (`operator/`).** Stdlib-only controller
+  (`urllib` for the Kubernetes API — no kubernetes client
+  dependency) that watches `AgentHunterScan` CRs and runs the real
+  in-process detection Pipeline for each one: the trace, baseline,
+  and config are staged into temp files and handed to
+  `Pipeline` exactly as `agent-hunter hunt` does. Two run modes:
+  `--once` (process every due Scan once and exit) and the default
+  watch mode (list → watch → re-list on a resync interval, default
+  60s, so `spec.schedule` cron re-runs are honoured). API errors
+  never crash the loop: a failed Scan gets phase `Failed` with the
+  error in `status.message`, and watch disconnects re-list with
+  backoff. See [docs/operator.md](docs/operator.md).
+- **Custom resources (v1alpha1, group `agenthunter.io`).**
+  `AgentHunterScan` (short name `ahscan`): one hunt run over a
+  trace — `spec.traceConfigMap` (ConfigMap key `trace.jsonl`) or
+  `spec.traceInline`, optional `spec.baselineConfigMap` (key
+  `baseline.json`), `spec.configConfigMap` (key `config.yaml`),
+  `spec.policyRef`, `spec.adapter` (`jsonl` / `litellm` / `otel`,
+  default `jsonl`), `spec.failOn` (default `critical`; `none`
+  never fails on alerts), `spec.schedule` (optional 5-field cron).
+  Status reports `phase` (`Pending` / `Running` / `Succeeded` /
+  `Failed`), `alertsFound`, `lastRun`, `message`,
+  `observedGeneration`, and `blockedSessions`.
+  `AgentHunterPolicy` (short name `ahpolicy`): reusable
+  enforcement / budget / notifier settings a Scan references by
+  name — `enforcement.enabled` (DEFAULT OFF, admin opt-in, exactly
+  as in the CLI), `enforcement.blockOn` (default `critical`,
+  `high`), `budget.maxTokensPerSession` (0 disables the guard),
+  `notifiers.slackWebhook` / `discordWebhook` / `emailTo`. A
+  Policy is pure configuration: no status, no controller action of
+  its own. SMTP credentials never go in a CR — they come from the
+  operator's own config/env.
+- **RBAC, Deployment, Dockerfile.** Least-privilege RBAC (read
+  Scans/Policies and ConfigMaps; write back Scan status only);
+  single-replica Deployment (`agent-hunter:0.5.0`,
+  `imagePullPolicy: IfNotPresent`, namespace from
+  `AGENT_HUNTER_NAMESPACE`); `python:3.12-slim` image that installs
+  the package from the repo and runs
+  `operator/run_controller.py` as its entrypoint. Install with
+  `kubectl apply -k operator/deploy`.
+- **Operator smoke test (`scripts/operator-smoke.sh`).** Validates
+  every operator YAML, proves the controller imports (including the
+  stdlib `operator` name-collision shim), and runs the controller
+  `--once` against the mock API server
+  (`operator/tests-stub/mock_apiserver.py`), asserting the seeded
+  scans land in the expected phases: `demo-scan` Failed with
+  alerts, `healthy-scan` Succeeded with 0 alerts, `policy-scan`
+  Failed with alerts and blocked session `evil`. Needs no live
+  cluster and no Docker.
+- **Cron scheduling for scans.** Minimal 5-field cron matcher
+  (`operator/controller/cron.py`, stdlib only): `*`, lists,
+  ranges, steps, month/weekday names, standard day-of-month /
+  day-of-week semantics.
+
+### Removed
+
+- **Legacy `src/agent_hunter/` package directory.** The old
+  package (kept alongside the renamed `src/agenthunter/` since the
+  v0.1.0 rename) is deleted from the repo. Repo cleanup only: the
+  installed package has been `agenthunter` since the rename, so no
+  import, CLI command, or behavior changes.
+
+### Known limits (honest)
+
+- The operator image is **not built or published** — no Docker in
+  the dev sandbox, and the Deployment still references the local
+  image name `agent-hunter:0.5.0` (replace with your published
+  image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.5.0`).
+- **Single replica, no leader election** — the controller is one
+  watch loop; a second replica would race on status updates.
+- **End-to-end behavior is unproven on a live cluster** — the
+  smoke test proves the logic against the mock API server only.
+  The CRDs, RBAC, and manifests are validated YAML, not
+  cluster-applied.
+
 ## [0.4.0] - 2026-12-05
 
 > v0.4.0 is the complete agent-security platform release — the "whole

@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Subhan1794/agent-hunter/actions/workflows/ci.yml/badge.svg)](https://github.com/Subhan1794/agent-hunter/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![Coverage 90%](https://img.shields.io/badge/coverage-90%25-brightgreen.svg)](https://github.com/Subhan1794/agent-hunter/actions/workflows/ci.yml)
+[![Coverage 87%](https://img.shields.io/badge/coverage-87%25-brightgreen.svg)](https://github.com/Subhan1794/agent-hunter/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 ---
@@ -13,6 +13,7 @@
 
 - [The Problem](#the-problem)
 - [Demo](#-demo)
+- [What's New in v0.5.0](#whats-new-in-v050)
 - [What's New in v0.4.0](#whats-new-in-v040)
 - [What's New in v0.3.0](#whats-new-in-v030)
 - [What's New in v0.2.0](#whats-new-in-v020)
@@ -24,6 +25,7 @@
 - [Web Dashboard](#web-dashboard)
 - [Session Replay](#session-replay)
 - [Eval Benchmark](#eval-benchmark)
+- [Kubernetes Operator](#kubernetes-operator)
 - [Adapters](#adapters)
 - [Install](#install)
 - [Quickstart](#quickstart)
@@ -81,6 +83,20 @@ Output — a **CRITICAL** alert for an unseen tool sequence (`read_file → http
 - **Baseline maturity.** Training on fewer than 20 events now prints a warning, and alerts raised against such a thin baseline are marked low-confidence (see [Baselines](#baselines)).
 - **Doc corrections.** `agent-hunter validate` validates a YAML config file (not a telemetry file); the detectors table now matches the code exactly (`memory_poison` AML.T0080, `rug_pull` AML.T0099 / ASI02, `drift` AML.T0019 / ASI01).
 - **New tests.** `goal_hijack` and `memory_poison` detectors and the `litellm`, `otel`, and `mcp_proxy` adapters are now covered by tests.
+
+---
+
+## What's New in v0.5.0
+
+v0.5.0 adds the **Kubernetes operator** — the last item from the v0.4.0 "whole bug project" list. Agent Hunter now runs inside a cluster as a real controller: you declare a hunt as a custom resource, and the operator runs the same detection Pipeline as the CLI and writes the outcome back to the resource's status. No detection logic is duplicated — the controller stages the trace, baseline, and config into temp files and hands them to `Pipeline` exactly as `agent-hunter hunt` does.
+
+- **Custom resources (v1alpha1, `agenthunter.io`).** `AgentHunterScan` — one hunt run over a trace from a ConfigMap (`trace.jsonl`) or inline, with an optional baseline, config, and policy reference, plus `failOn` and a cron `schedule`. `AgentHunterPolicy` — reusable enforcement / budget / notifier settings a Scan references by name (see [Kubernetes Operator](#kubernetes-operator)).
+- **Stdlib-only controller.** The controller talks to the Kubernetes API with `urllib` — no kubernetes client dependency. It runs `--once` (process every due Scan and exit, used by the smoke test) or in watch mode (list → watch → re-list on a resync interval, default 60s). API errors never crash the loop.
+- **RBAC, Deployment, Dockerfile.** Least-privilege RBAC, single-replica Deployment (`agent-hunter:0.5.0`), `python:3.12-slim` image. Install with `kubectl apply -k operator/deploy` (see [docs/operator.md](docs/operator.md)).
+- **Operator smoke test.** `scripts/operator-smoke.sh` proves the operator against a mock API server — no live cluster, no Docker: `demo-scan` Failed with alerts, `healthy-scan` Succeeded with 0 alerts, `policy-scan` Failed with alerts and blocked session `evil`.
+- **Repo cleanup.** The legacy `src/agent_hunter/` package directory (kept alongside the renamed `src/agenthunter/` since v0.1.0) is deleted from the repo. No behavior changes — the installed package has been `agenthunter` since the rename.
+
+**Honest limits:** the operator image is not built or published (no Docker in the sandbox — the Deployment still references the local image name `agent-hunter:0.5.0`); single replica, no leader election; end-to-end behavior is unproven on a live cluster — the smoke test proves the logic against the mock API server only.
 
 ---
 
@@ -252,6 +268,71 @@ Labels live in a sidecar file next to each trace — `<name>.expected.json` with
 
 ---
 
+## Kubernetes Operator
+
+Agent Hunter runs inside a cluster as a real controller — not just a Deployment manifest. You declare a hunt as a custom resource; the operator runs the same in-process detection Pipeline as the CLI and writes the outcome back to the resource's status. Full reference: [docs/operator.md](docs/operator.md).
+
+**Install** (needs a cluster and the built image — see the limits below):
+
+```bash
+kubectl apply -k operator/deploy
+```
+
+This installs the `AgentHunterScan` and `AgentHunterPolicy` CRDs (v1alpha1, group `agenthunter.io`), least-privilege RBAC, and a single-replica Deployment (`agent-hunter:0.5.0`) in namespace `agent-hunter`.
+
+**A scan** — a hunt over a trace stored in a ConfigMap:
+
+```yaml
+apiVersion: agenthunter.io/v1alpha1
+kind: AgentHunterScan
+metadata:
+  name: demo-scan
+  namespace: agent-hunter
+spec:
+  traceConfigMap: demo-trace        # ConfigMap holding trace.jsonl
+  baselineConfigMap: demo-baseline  # optional; key baseline.json
+  failOn: critical                  # phase Failed on a Critical alert
+```
+
+Watch it land in status: `kubectl get ahscan demo-scan` shows `Phase`, `Alerts`, and `Last Run`; `kubectl describe` shows the alert breakdown in `status.message`. Without a baseline the run still fires alerts, but they are low-confidence (the baseline-maturity rule). A small trace can also go inline (`spec.traceInline`), and `spec.schedule` (a 5-field cron expression) re-runs the scan whenever the cron fires.
+
+**A policy** — reusable enforcement / budget / notifier settings a Scan references by name:
+
+```yaml
+apiVersion: agenthunter.io/v1alpha1
+kind: AgentHunterPolicy
+metadata:
+  name: strict
+  namespace: agent-hunter
+spec:
+  enforcement:
+    enabled: true                   # DEFAULT IS OFF — an admin must opt in
+    blockOn: [critical, high]
+  budget:
+    maxTokensPerSession: 50000      # 0 disables the guard
+  notifiers:
+    slackWebhook: https://hooks.slack.com/services/...
+```
+
+```yaml
+spec:
+  traceConfigMap: demo-trace
+  policyRef: strict                 # this Scan runs under the policy
+```
+
+**Running the controller locally** (no cluster needed for a dry run — the smoke test does this against a mock API server):
+
+```bash
+bash scripts/operator-smoke.sh
+python operator/run_controller.py --once --api-server http://127.0.0.1:18080 --namespace default
+```
+
+The controller is stdlib-only (`urllib` for the Kubernetes API — no kubernetes client dependency). In-cluster it uses the ServiceAccount token; locally it reads `--kubeconfig` (default `~/.kube/config`). `--once` processes every due Scan once and exits; the default mode lists, watches, and re-lists on a resync interval (default 60s) so cron schedules are honoured. A Scan is re-processed when its `metadata.generation` differs from `status.observedGeneration`, when it has never run, or when its cron fired since `status.lastRun`.
+
+**Honest limits:** the operator image is **not built or published** — no Docker in the dev sandbox, and the Deployment still references the local image name `agent-hunter:0.5.0` (replace it with your published image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.5.0`). **Single replica, no leader election** — a second replica would race on status updates, so run exactly one. **End-to-end behavior is unproven on a live cluster** — the smoke test proves the logic against the mock API server only; the CRDs, RBAC, and manifests are validated YAML, not cluster-applied. One quirk: the operator package shares its name with the Python stdlib `operator` module — `operator/run_controller.py` is the launcher that handles the collision (see [docs/operator.md](docs/operator.md#the-operator-name-collision)).
+
+---
+
 ## Adapters
 
 | Adapter | Source | Use |
@@ -372,7 +453,7 @@ Ready-made integration files live under `integrations/`:
 | Splunk | Configuration for ingesting Agent Hunter JSON output |
 | Elastic | Configuration for ingesting Agent Hunter JSON output |
 | Grafana | A dashboard template consuming the JSON output |
-| Kubernetes | Deployment manifests for running Agent Hunter in a cluster — **a deployment manifest, not an operator** |
+| Kubernetes | A real operator under `operator/` — `AgentHunterScan` / `AgentHunterPolicy` CRDs, stdlib-only controller, RBAC + Deployment (`kubectl apply -k operator/deploy`). The plain manifests under `integrations/k8s/` remain for running the CLI in a cluster without the operator. See [Kubernetes Operator](#kubernetes-operator). |
 
 See the `integrations/` README for setup notes per integration.
 
@@ -412,11 +493,11 @@ An interactive exploration notebook lives at `examples/notebooks/exploration.ipy
 
 ## Testing
 
-**141 tests, 81% coverage** (pytest + coverage gate at 80%; lint with Ruff, type check with MyPy strict). The suite runs on every push to `main`.
+**145 tests, 87% coverage** (pytest + coverage gate at 80%; lint with Ruff, type check with MyPy strict). The suite runs on every push to `main`.
 
-![Agent Hunter tests — 98 passed](docs/images/tests.png)
+![Agent Hunter tests — 145 passed](docs/images/tests.png)
 
-> The screenshot above shows the v0.3.0 suite (98 passed). It is regenerated on each release; if the count here has grown past 98, the image is one release behind until it is re-rendered.
+> The screenshot above shows the v0.4.0 suite (145 passed). It is regenerated on each release; if the count here has grown past 145, the image is one release behind until it is re-rendered.
 
 ```bash
 pytest tests/ --cov=agenthunter --cov-fail-under=80   # full suite + coverage
@@ -444,6 +525,7 @@ See [Comparison with alternatives](docs/COMPARISON.md) for a detailed side-by-si
 ## Documentation
 
 - [Tutorial: Catching an Agent Goal Hijack](docs/tutorials/detecting-goal-hijack.md)
+- [Kubernetes operator guide](docs/operator.md) — CRDs, install, policies, troubleshooting
 - [Enforcement admin guide](docs/enforcement.md) — how to enable live blocking safely
 - [Notifiers setup](docs/notifiers.md) — Slack, Discord, and SMTP email alerts
 - [Community & Show and Tell](docs/community.md)
