@@ -3,7 +3,6 @@
 Behavioral threat hunting for LLM agent pipelines — detect goal hijack, tool misuse, and memory poisoning before data leaves.
 
 [![CI](https://github.com/Subhan1794/agent-hunter/actions/workflows/ci.yml/badge.svg)](https://github.com/Subhan1794/agent-hunter/actions/workflows/ci.yml)
-[![PyPI version](https://badge.fury.io/py/agent-hunter.svg)](https://pypi.org/project/agent-hunter/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 ## The Problem
@@ -16,15 +15,15 @@ Agent Hunter learns each agent's normal tool-call sequence, flags deviations fro
 
 ## 30-Second Demo
 
-> **Note:** `docs/demo.gif` is a placeholder until the demo is recorded.
+> **Note:** the demo GIF has not been recorded yet.
 
 ```bash
 # 1. Train a baseline on healthy telemetry
-agent-hunter baseline train -i healthy.jsonl -a litellm -o model.pkl
+agent-hunter baseline train -i tests/fixtures/healthy.jsonl -a litellm -o model.pkl
 # Baseline trained on 3 events
 
 # 2. Hunt a malicious trace
-agent-hunter hunt -i malicious_trace.jsonl -a litellm -b model.pkl -f rich
+agent-hunter hunt -i tests/fixtures/malicious_trace.jsonl -a litellm -b model.pkl -f rich
 ```
 
 Output:
@@ -39,11 +38,7 @@ Action: BLOCK + NOTIFY SOC
 
 ## Install
 
-```bash
-pip install agent-hunter
-```
-
-Or from source:
+From source:
 
 ```bash
 git clone https://github.com/Subhan1794/agent-hunter.git
@@ -54,8 +49,8 @@ pip install -e ".[dev]"
 ## Quickstart
 
 ```bash
-agent-hunter baseline train -i healthy.jsonl -a litellm -o model.pkl
-agent-hunter hunt -i traces.jsonl -a litellm -b model.pkl -f rich
+agent-hunter baseline train -i tests/fixtures/healthy.jsonl -a litellm -o model.pkl
+agent-hunter hunt -i tests/fixtures/malicious_trace.jsonl -a litellm -b model.pkl -f rich
 ```
 
 Programmatic use (see `examples/quickstart.py`):
@@ -68,13 +63,22 @@ for alert in result.alerts:
     print(f"[{alert.severity.upper()}] {alert.owasp_asi} / {alert.atlas_technique} — {alert.message}")
 ```
 
+## Docker
+
+```bash
+docker compose up
+```
+
+The compose setup expects user-supplied `./data/traces.jsonl` and
+`./data/model.pkl` — train a baseline first and copy both files into `data/`.
+
 ## Features
 
 - **5 detectors**: goal hijack (ASI01), tool misuse (ASI02), memory poisoning (ASI06), MCP rug pull, plan drift
 - **Adapters**: LiteLLM, OpenTelemetry, JSONL, MCP proxy
 - **SARIF output** for GitHub Code Scanning
 - **CPU-only** — no GPU required
-- **Policy engine**: sentinel policy maps critical ATLAS hits to BLOCK + SOC notify
+- **Policy engine**: sentinel policy maps critical AML.T0086 hits to BLOCK + SOC notify
 
 ## Why Agent Hunter
 
@@ -94,7 +98,7 @@ See [ROADMAP.md](ROADMAP.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Good-first-issues are labelled `good first issue`.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -7,7 +7,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Initial release: behavioral baselining (3-gram tool sequences + IsolationForest).
+- Initial release: behavioral baselining (3-gram tool sequences).
 - Detectors: goal hijack (ASI01), tool misuse (ASI02), memory poisoning (ASI06),
   MCP rug pull, plan drift.
 - Adapters: JSONL, LiteLLM, OpenTelemetry, MCP proxy.
@@ -15,5 +15,5 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   AML.T0019, AML.T0000).
 - SARIF 2.1.0, JSON and Rich console reporting.
 - Typer CLI: `baseline train`, `hunt`, `validate`, `version`.
-- Sentinel policy engine (block + SOC notify on critical ATLAS hits).
+- Sentinel policy engine (block + SOC notify on critical AML.T0086 hits).
 - Dockerfile + docker-compose.

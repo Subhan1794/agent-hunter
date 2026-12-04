@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-Email **security@agent-hunter.example** with a description, reproduction
+Email **subhanashfaq66@gmail.com** with a description, reproduction
 steps, and impact. Do not open a public issue for a security bug.
 
 ## Fix Window

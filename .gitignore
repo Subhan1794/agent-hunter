@@ -38,6 +38,7 @@ htmlcov/
 # Models and data
 *.pkl
 *.joblib
+model.json
 /data/
 
 # IDE

@@ -19,6 +19,3 @@ detectors:
 output:
   format: rich
   sarif_tool_name: "AgentHunter"
-adapters:
-  litellm:
-    payload_field: standard_logging_object

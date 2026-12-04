@@ -15,7 +15,7 @@ Detection Engine (engine/)
   Baselining (UEBA model) → Anomaly Scoring → ATLAS Mapper
         │
         ▼
-Output & Interface — CLI Alerts / SARIF / JSON / Web Dashboard
+Output & Interface — CLI Alerts / SARIF / JSON / Web Dashboard (planned)
 ```
 
 ## Modules
@@ -23,7 +23,7 @@ Output & Interface — CLI Alerts / SARIF / JSON / Web Dashboard
 - `models/` — Pydantic schemas (`AgentEvent`, `Alert`).
 - `adapters/` — one adapter per telemetry source, all implementing
   `BaseAdapter.parse(raw) -> Iterator[AgentEvent]`.
-- `engine/baseline.py` — 3-gram Counter model + optional IsolationForest.
+- `engine/baseline.py` — 3-gram Counter model.
 - `engine/scorer.py` — unseen-gram scoring + CUSUM drift detection.
 - `engine/mapper.py` — sequence → MITRE ATLAS / OWASP ASI.
 - `engine/gates.py` — false-positive gate + negative-result gate.

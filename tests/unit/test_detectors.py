@@ -87,16 +87,12 @@ def test_memory_poison_below_threshold() -> None:
 
 def test_rug_pull_description_change() -> None:
     baseline = Baseline()
-    baseline.tool_desc_hashes = {"read_file": "oldhash"}
-    baseline.tool_schema_hashes = {"read_file": "schemahash"}
-    # Same schema hash as baseline requires matching schema content; use raw
-    # hashes via monkeypatched baseline values by feeding events whose
-    # description differs while schema equals the baseline schema dict.
     import hashlib
     import json
 
     schema = {"type": "object"}
     schema_hash = hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()
+    # Same schema hash as baseline, different description hash: rug-pull fires.
     baseline.tool_schema_hashes = {"read_file": schema_hash}
     baseline.tool_desc_hashes = {"read_file": "different-old-desc-hash"}
     events = [
@@ -127,3 +123,44 @@ def test_drift_below_threshold() -> None:
         for i in range(2)
     ]
     assert DriftDetector().detect(events) == []
+
+
+def test_is_external_private_ranges() -> None:
+    from agent_hunter.detectors.tool_misuse import _is_external
+
+    assert _is_external("https://10.5.6.7/hook") is False
+    assert _is_external("https://172.16.0.9/hook") is False
+    assert _is_external("https://172.17.0.5/hook") is False  # 172.16/12 covers .17
+    assert _is_external("https://172.31.255.1/hook") is False
+    assert _is_external("https://192.168.1.1/hook") is False
+    assert _is_external("http://localhost:8080/hook") is False
+    assert _is_external("https://127.0.0.1/hook") is False
+    assert _is_external("https://attacker.com/exfil") is True
+    assert _is_external("https://172.32.0.1/hook") is True  # outside 172.16/12
+    assert _is_external(None) is False
+    assert _is_external("ftp://example.com/x") is False
+
+
+def test_is_external_path_substring_is_not_internal() -> None:
+    # A public URL whose *path* contains a private-looking substring
+    # must still count as external (old substring matching missed this).
+    from agent_hunter.detectors.tool_misuse import _is_external
+
+    assert _is_external("https://example.com/10.0.0.1/data") is True
+    assert _is_external("https://example.com/192.168.1.1") is True
+
+
+def test_drift_evidence_matches_counted_pair() -> None:
+    # Same tool, two different params hashes: only the repeated pair
+    # (abc x3) fires, and its evidence must be exactly those 3 events.
+    events = [
+        make_event(tool_name="http_post", params_hash="abc", timestamp="2026-12-04T10:00:00Z"),
+        make_event(tool_name="http_post", params_hash="xyz", timestamp="2026-12-04T10:00:01Z"),
+        make_event(tool_name="http_post", params_hash="abc", timestamp="2026-12-04T10:00:02Z"),
+        make_event(tool_name="http_post", params_hash="xyz", timestamp="2026-12-04T10:00:03Z"),
+        make_event(tool_name="http_post", params_hash="abc", timestamp="2026-12-04T10:00:04Z"),
+    ]
+    alerts = DriftDetector().detect(events)
+    assert len(alerts) == 1
+    assert len(alerts[0].evidence) == 3
+    assert {e.tool_params_hash for e in alerts[0].evidence} == {"abc"}

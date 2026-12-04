@@ -6,7 +6,7 @@
 - **Body outline**: the problem (EDR/SIEM blind inside agent gateways), the
   30-second demo (malicious trace → CRITICAL ASI02/AML.T0086), the 5
   detectors, ATLAS + OWASP ASI mapping, CPU-only, open source (Apache 2.0).
-  Link to the repo + demo GIF.
+  Link to the repo + demo output.
 
 ## Reddit
 
@@ -19,14 +19,14 @@
 
 1. Hook: "Your EDR can't see inside your AI agents. Here's why."
 2. The attack: goal hijack / tool misuse with valid credentials.
-3. The demo: malicious trace → CRITICAL alert (screenshot/GIF).
+3. The demo: malicious trace → CRITICAL alert (screenshot).
 4. How it works: baseline → score → ATLAS map.
 5. CTA: repo link, stars, contributors welcome.
 
 ## LinkedIn — post outline
 
 Professional framing: agentic AI risk, SOC relevance, open-source release,
-demo GIF, call for contributors.
+demo output, call for contributors.
 
 ## Timing
 

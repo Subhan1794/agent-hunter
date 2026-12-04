@@ -33,5 +33,5 @@ mypy src
 
 ## Good First Issues
 
-Look for issues labelled `good first issue` — they are scoped to be
-approachable for first-time contributors.
+Small, well-scoped issues are labelled `good first issue` when available —
+they are approachable for first-time contributors.

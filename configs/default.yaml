@@ -1,6 +1,6 @@
 # Default detection thresholds (Sheet 6).
 engine:
-  anomaly_threshold: 3.5        # sigma
+  anomaly_threshold: 3.5        # 3-gram score threshold
   window_size: 10               # events per scoring window
   cusum_drift_threshold: 1.2
 detectors:
