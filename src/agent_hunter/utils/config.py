@@ -35,7 +35,7 @@ DEFAULT_POLICY: dict[str, Any] = {
         {
             "match": {"atlas": "AML.T0086", "severity": "critical"},
             "action": "block",
-            "notify": "soc@example.com",
+            "notify": "subhanashfaq66@gmail.com",
         }
     ],
 }

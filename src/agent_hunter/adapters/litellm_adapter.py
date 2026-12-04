@@ -6,7 +6,7 @@ session_id, and the sequence of model/tool calls within a session.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Iterator
 
 from agent_hunter.adapters.base import BaseAdapter
@@ -42,7 +42,9 @@ class LiteLLMAdapter(BaseAdapter):
                     "trace_id": payload.get("trace_id") or call.get("trace_id"),
                     "span_id": call.get("span_id"),
                 }
-                yield _event_from_dict({k: v for k, v in merged.items() if v is not None})
+                event = _event_from_dict({k: v for k, v in merged.items() if v is not None})
+                if event is not None:
+                    yield event
             return
         # Single-call payload: model completion with optional tool use.
         tool_name = payload.get("tool_name")
@@ -66,5 +68,7 @@ class LiteLLMAdapter(BaseAdapter):
         if record["session_id"] is None:
             record["session_id"] = "litellm-default"
         if record["timestamp"] is None:
-            record["timestamp"] = datetime.now().isoformat()
-        yield _event_from_dict({k: v for k, v in record.items() if v is not None})
+            record["timestamp"] = datetime.now(timezone.utc).isoformat()
+        event = _event_from_dict({k: v for k, v in record.items() if v is not None})
+        if event is not None:
+            yield event

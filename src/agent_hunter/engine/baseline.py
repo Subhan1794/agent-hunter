@@ -4,9 +4,10 @@ Sheet 3 — the baseline is a Counter of 3-grams of tool names plus a
 Counter of tool frequencies, learned from healthy telemetry. It also
 records per-session ``write_memory`` counts (mean/std for the memory
 poisoning detector) and tool description/schema hashes (rug-pull
-detector). An optional scikit-learn IsolationForest over per-window
-feature vectors is fitted when enough windows exist; it is a secondary
-signal and never required for the deterministic 3-gram path.
+detector).
+
+Persistence is plain JSON (never pickle: a baseline file is
+user-supplied input and must not be able to execute code on load).
 """
 
 from __future__ import annotations
@@ -14,32 +15,19 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import pickle
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
 
 from agent_hunter.models.events import AgentEvent
 
 NGRAM = 3
 
+_BASELINE_FORMAT = "agent-hunter-baseline"
+_BASELINE_VERSION = 1
+
 
 def _sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def _feature_vector(
-    tools: list[str], tool_index: dict[str, int], n_tools: int
-) -> list[float]:
-    """Per-window feature vector: tool counts + window shape features."""
-    vec = [0.0] * (n_tools + 3)
-    for tool in tools:
-        if tool in tool_index:
-            vec[tool_index[tool]] += 1.0
-    vec[n_tools] = float(len(tools))
-    vec[n_tools + 1] = float(len(set(tools)))
-    vec[n_tools + 2] = float(sum(1 for t in tools if t in ("http_post", "http_get", "send_email")))
-    return vec
 
 
 class Baseline:
@@ -53,8 +41,6 @@ class Baseline:
         self.write_memory_counts: list[int] = []
         self.tool_desc_hashes: dict[str, str] = {}
         self.tool_schema_hashes: dict[str, str] = {}
-        self._tool_index: dict[str, int] = {}
-        self._iforest: Any = None
 
     # -- training ------------------------------------------------------
     def train(self, events: list[AgentEvent]) -> "Baseline":
@@ -63,7 +49,6 @@ class Baseline:
             sessions[event.session_id].append(event)
         self.event_count = len(events)
         self.session_count = len(sessions)
-        windows: list[list[str]] = []
         for session_events in sessions.values():
             ordered = sorted(session_events, key=lambda e: e.timestamp)
             tools = [e.tool_name for e in ordered if e.tool_name and e.action_type == "tool_call"]
@@ -71,7 +56,6 @@ class Baseline:
             for i in range(len(tools) - NGRAM + 1):
                 self.tool_seq_counts[tuple(tools[i : i + NGRAM])] += 1
             self.write_memory_counts.append(sum(1 for t in tools if t == "write_memory"))
-            windows.append(tools)
             for event in ordered:
                 desc = event.raw.get("tool_description")
                 schema = event.raw.get("tool_schema")
@@ -81,30 +65,7 @@ class Baseline:
                     self.tool_schema_hashes[event.tool_name] = _sha256_text(
                         json.dumps(schema, sort_keys=True, default=str)
                     )
-        self._tool_index = {tool: i for i, tool in enumerate(sorted(self.tool_freq))}
-        self._fit_iforest(windows)
         return self
-
-    def _fit_iforest(self, windows: list[list[str]]) -> None:
-        """Optional IsolationForest over per-window features (needs >= 10 windows)."""
-        if len(windows) < 10:
-            return
-        try:
-            from sklearn.ensemble import IsolationForest  # type: ignore[import-untyped]
-        except ImportError:
-            return
-        n_tools = len(self._tool_index)
-        vectors = [_feature_vector(w, self._tool_index, n_tools) for w in windows]
-        model = IsolationForest(contamination=0.1, random_state=42)
-        model.fit(vectors)
-        self._iforest = model
-
-    def iforest_score(self, tools: list[str]) -> float | None:
-        """Anomaly score for a tool window, or None when no model exists."""
-        if self._iforest is None or not self._tool_index:
-            return None
-        vec = [_feature_vector(tools, self._tool_index, len(self._tool_index))]
-        return float(self._iforest.decision_function(vec)[0])
 
     # -- statistics ----------------------------------------------------
     def write_memory_stats(self) -> tuple[float, float]:
@@ -116,20 +77,63 @@ class Baseline:
         var = sum((c - mean) ** 2 for c in counts) / len(counts)
         return mean, math.sqrt(var)
 
-    # -- persistence ---------------------------------------------------
+    # -- persistence (JSON, never pickle) ------------------------------
     def save(self, path: str | Path) -> Path:
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        state = {k: v for k, v in self.__dict__.items() if not k.startswith("_iforest")}
-        state["_iforest"] = self._iforest
-        with target.open("wb") as fh:
-            pickle.dump(state, fh)
+        state = {
+            "format": _BASELINE_FORMAT,
+            "version": _BASELINE_VERSION,
+            "event_count": self.event_count,
+            "session_count": self.session_count,
+            "tool_seq_counts": [
+                {"seq": list(seq), "count": count}
+                for seq, count in sorted(self.tool_seq_counts.items())
+            ],
+            "tool_freq": dict(sorted(self.tool_freq.items())),
+            "write_memory_counts": list(self.write_memory_counts),
+            "tool_desc_hashes": dict(sorted(self.tool_desc_hashes.items())),
+            "tool_schema_hashes": dict(sorted(self.tool_schema_hashes.items())),
+        }
+        target.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
         return target
 
     @classmethod
     def load(cls, path: str | Path) -> "Baseline":
-        with Path(path).open("rb") as fh:
-            state = pickle.load(fh)
+        try:
+            state = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError(
+                f"baseline file {path} is not a valid {_BASELINE_FORMAT} JSON file "
+                "(legacy pickle baselines are no longer supported — retrain with "
+                "`agent-hunter baseline train`)"
+            ) from exc
+        if not isinstance(state, dict) or state.get("format") != _BASELINE_FORMAT:
+            raise ValueError(
+                f"baseline file {path} is not a {_BASELINE_FORMAT} file "
+                "(legacy pickle baselines are no longer supported — retrain with "
+                "`agent-hunter baseline train`)"
+            )
         obj = cls()
-        obj.__dict__.update(state)
+        obj.event_count = int(state.get("event_count", 0))
+        obj.session_count = int(state.get("session_count", 0))
+        obj.tool_seq_counts = Counter(
+            {
+                tuple(str(t) for t in entry["seq"]): int(entry["count"])
+                for entry in state.get("tool_seq_counts", [])
+                if isinstance(entry, dict) and isinstance(entry.get("seq"), list)
+            }
+        )
+        obj.tool_freq = Counter(
+            {str(k): int(v) for k, v in state.get("tool_freq", {}).items()}
+        )
+        obj.write_memory_counts = [
+            int(c) for c in state.get("write_memory_counts", [])
+        ]
+        obj.tool_desc_hashes = {
+            str(k): str(v) for k, v in state.get("tool_desc_hashes", {}).items()
+        }
+        obj.tool_schema_hashes = {
+            str(k): str(v) for k, v in state.get("tool_schema_hashes", {}).items()
+        }
         return obj

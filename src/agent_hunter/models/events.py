@@ -38,24 +38,3 @@ class AgentEvent(BaseModel):
     trace_id: Optional[str] = None
     span_id: Optional[str] = None
     raw: dict[str, Any] = Field(default_factory=dict)
-
-    def tool_sequence_key(self) -> Optional[str]:
-        """Tool name used for sequence modelling (tool calls only)."""
-        if self.action_type == "tool_call" and self.tool_name:
-            return self.tool_name
-        return None
-
-
-class ToolCall(BaseModel):
-    """A single tool invocation extracted from a trace."""
-
-    tool_name: str
-    params_hash: Optional[str] = None
-    target_uri: Optional[str] = None
-
-
-class Decision(BaseModel):
-    """An agent planning/decision record."""
-
-    summary: str
-    plan: list[str] = Field(default_factory=list)

@@ -9,27 +9,54 @@ from agent_hunter.adapters.jsonl_adapter import _event_from_dict
 from agent_hunter.models.events import AgentEvent
 
 
+def _attr_value(value: dict[str, Any] | None) -> Any:
+    """Extract an OTel attribute value of any type (not just stringValue)."""
+    if not isinstance(value, dict):
+        return None
+    if "stringValue" in value:
+        return value["stringValue"]
+    if "intValue" in value:
+        return value["intValue"]
+    if "doubleValue" in value:
+        return value["doubleValue"]
+    if "boolValue" in value:
+        return value["boolValue"]
+    if "bytesValue" in value:
+        return value["bytesValue"]
+    if "arrayValue" in value:
+        items = (value["arrayValue"] or {}).get("values") or []
+        return [_attr_value(item) for item in items]
+    if "kvlistValue" in value:
+        fields = (value["kvlistValue"] or {}).get("values") or []
+        return {f.get("key"): _attr_value(f.get("value")) for f in fields}
+    return None
+
+
 def _span_timestamp(span: dict[str, Any]) -> str:
-    """Convert an OTel start time (UnixNano or ISO) to an ISO-8601 string."""
+    """Convert an OTel start time (UnixNano/Micro/Milli or ISO) to ISO-8601."""
     value = span.get("startTimeUnixNano") or span.get("start_time") or span.get("timestamp")
     if value is None:
         return "1970-01-01T00:00:00Z"
     text = str(value)
-    if text.isdigit() and len(text) >= 15:  # Unix nanoseconds
+    if text.isdigit():
         from datetime import datetime, timezone
 
-        return datetime.fromtimestamp(int(text) / 1e9, tz=timezone.utc).isoformat()
-    if text.isdigit() and len(text) >= 12:  # Unix microseconds
-        from datetime import datetime, timezone
-
-        return datetime.fromtimestamp(int(text) / 1e6, tz=timezone.utc).isoformat()
+        digits = len(text)
+        if digits >= 18:  # Unix nanoseconds (19 digits)
+            return datetime.fromtimestamp(int(text) / 1e9, tz=timezone.utc).isoformat()
+        if digits >= 15:  # Unix microseconds (16 digits)
+            return datetime.fromtimestamp(int(text) / 1e6, tz=timezone.utc).isoformat()
+        if digits >= 12:  # Unix milliseconds (13 digits)
+            return datetime.fromtimestamp(int(text) / 1e3, tz=timezone.utc).isoformat()
+        # Unix seconds (10 digits).
+        return datetime.fromtimestamp(int(text), tz=timezone.utc).isoformat()
     return _coerce_timestamp(text)
 
 
-def _span_to_event(span: dict[str, Any], resource_attrs: dict[str, Any]) -> AgentEvent:
+def _span_to_event(span: dict[str, Any], resource_attrs: dict[str, Any]) -> AgentEvent | None:
     attrs = span.get("attributes") or {}
     if isinstance(attrs, list):  # OTel JSON attribute list form
-        attrs = {a.get("key"): (a.get("value") or {}).get("stringValue") for a in attrs}
+        attrs = {a.get("key"): _attr_value(a.get("value")) for a in attrs}
     tool_name = (
         attrs.get("tool.name")
         or attrs.get("gen_ai.tool.name")
@@ -63,8 +90,7 @@ class OtelAdapter(BaseAdapter):
                 res = (rs.get("resource") or {}).get("attributes") or []
                 if isinstance(res, list):
                     resource_attrs = {
-                        a.get("key"): (a.get("value") or {}).get("stringValue")
-                        for a in res
+                        a.get("key"): _attr_value(a.get("value")) for a in res
                     }
                 elif isinstance(res, dict):
                     resource_attrs = dict(res)
@@ -76,4 +102,6 @@ class OtelAdapter(BaseAdapter):
             spans = [raw]
         for span in spans:
             if isinstance(span, dict):
-                yield _span_to_event(span, resource_attrs)
+                event = _span_to_event(span, resource_attrs)
+                if event is not None:
+                    yield event

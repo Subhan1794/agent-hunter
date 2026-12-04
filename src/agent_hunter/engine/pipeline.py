@@ -3,11 +3,16 @@
 Sheet 3 — ``ADAPTERS = {"jsonl": JsonlAdapter, "litellm": LiteLLMAdapter}``
 (plus OTel and MCP proxy). ``Pipeline.run(path)`` reads lines, parses,
 scores, runs the detectors, applies the gates and the sentinel policy.
+
+Malformed input never kills the run: a line that is not valid JSON is
+skipped with a warning (``read_events`` is the single input-reading
+helper used by both the pipeline and the ``baseline train`` command).
 """
 
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +28,9 @@ from agent_hunter.engine.scorer import Scorer
 from agent_hunter.models.alerts import Alert
 from agent_hunter.models.events import AgentEvent
 from agent_hunter.utils.config import load_config, load_policy
+from agent_hunter.utils.logging import get_logger
+
+logger: logging.Logger = get_logger(__name__)
 
 ADAPTERS: dict[str, type[BaseAdapter]] = {
     "jsonl": JsonlAdapter,
@@ -31,6 +39,49 @@ ADAPTERS: dict[str, type[BaseAdapter]] = {
     "mcp": McpProxyAdapter,
     "mcp_proxy": McpProxyAdapter,
 }
+
+
+def read_events(path: str | Path, adapter: BaseAdapter) -> list[AgentEvent]:
+    """Read a telemetry file with one adapter.
+
+    A malformed JSON line is skipped with a warning instead of crashing
+    the run; a malformed whole-document (OTel) file is a hard error
+    because it cannot be partially parsed.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+    events: list[AgentEvent] = []
+    if isinstance(adapter, JsonlAdapter):
+        lines: list[Any] = []
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            try:
+                lines.append(json.loads(line))
+            except json.JSONDecodeError:
+                logger.warning("skipping malformed JSON line in %s: %.80s", path, line)
+        events.extend(adapter.parse({"lines": lines}))
+        return events
+    if isinstance(adapter, OtelAdapter):
+        try:
+            doc = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid OTel JSON document {path}: {exc}") from exc
+        events.extend(adapter.parse(doc))
+        return events
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            logger.warning("skipping malformed JSON line in %s: %.80s", path, line)
+            continue
+        if isinstance(record, dict):
+            try:
+                events.extend(adapter.parse(record))
+            except (ValueError, TypeError) as exc:
+                logger.warning("skipping unparsable record in %s: %s", path, exc)
+    return events
 
 
 class PipelineResult:
@@ -76,23 +127,7 @@ class Pipeline:
 
     # -- input ---------------------------------------------------------
     def _read_events(self, path: str | Path) -> list[AgentEvent]:
-        text = Path(path).read_text(encoding="utf-8")
-        events: list[AgentEvent] = []
-        if isinstance(self.adapter, JsonlAdapter):
-            lines = [json.loads(line) for line in text.splitlines() if line.strip()]
-            events.extend(self.adapter.parse({"lines": lines}))
-            return events
-        if isinstance(self.adapter, OtelAdapter):
-            doc = json.loads(text)
-            events.extend(self.adapter.parse(doc))
-            return events
-        for line in text.splitlines():
-            if not line.strip():
-                continue
-            record = json.loads(line)
-            if isinstance(record, dict):
-                events.extend(self.adapter.parse(record))
-        return events
+        return read_events(path, self.adapter)
 
     def _apply_policy(self, alerts: list[Alert]) -> list[Alert]:
         for alert in alerts:
@@ -118,10 +153,12 @@ class Pipeline:
         anomalies = self.scorer.score(events)
         alerts: list[Alert] = []
         enabled = self.config.get("detectors", {})
+        detectors_ran = 0
         for detector_cls in ALL_DETECTORS:
             probe = detector_cls()
             if not enabled.get(probe.name, {}).get("enabled", True):
                 continue
+            detectors_ran += 1
             alerts.extend(probe.detect(events, baseline=self.baseline, anomalies=anomalies))
         # De-duplicate identical (session, detector, atlas, message) alerts.
         unique: dict[tuple[str, str, str, str], Alert] = {}
@@ -130,7 +167,7 @@ class Pipeline:
                 (alert.session_id, alert.detector, alert.atlas_technique, alert.message), alert
             )
         alerts = list(unique.values())
-        alerts, gate_verdict = apply_gates(alerts, events)
+        alerts, gate_verdict = apply_gates(alerts, events, detectors_ran=detectors_ran)
         alerts = self._apply_policy(alerts)
         clean = bool(gate_verdict.get("clean")) and not alerts
         return PipelineResult(

@@ -19,11 +19,11 @@ Agent Hunter learns each agent's normal tool-call sequence, flags deviations fro
 
 ```bash
 # 1. Train a baseline on healthy telemetry
-agent-hunter baseline train -i tests/fixtures/healthy.jsonl -a litellm -o model.pkl
+agent-hunter baseline train -i tests/fixtures/healthy.jsonl -a litellm -o model.json
 # Baseline trained on 3 events
 
 # 2. Hunt a malicious trace
-agent-hunter hunt -i tests/fixtures/malicious_trace.jsonl -a litellm -b model.pkl -f rich
+agent-hunter hunt -i tests/fixtures/malicious_trace.jsonl -a litellm -b model.json -f rich
 ```
 
 Output:
@@ -49,8 +49,8 @@ pip install -e ".[dev]"
 ## Quickstart
 
 ```bash
-agent-hunter baseline train -i tests/fixtures/healthy.jsonl -a litellm -o model.pkl
-agent-hunter hunt -i tests/fixtures/malicious_trace.jsonl -a litellm -b model.pkl -f rich
+agent-hunter baseline train -i tests/fixtures/healthy.jsonl -a litellm -o model.json
+agent-hunter hunt -i tests/fixtures/malicious_trace.jsonl -a litellm -b model.json -f rich
 ```
 
 Programmatic use (see `examples/quickstart.py`):
@@ -58,7 +58,7 @@ Programmatic use (see `examples/quickstart.py`):
 ```python
 from agent_hunter.engine.pipeline import Pipeline
 
-result = Pipeline(adapter="jsonl", baseline_path="model.pkl").run("traces.jsonl")
+result = Pipeline(adapter="jsonl", baseline_path="model.json").run("traces.jsonl")
 for alert in result.alerts:
     print(f"[{alert.severity.upper()}] {alert.owasp_asi} / {alert.atlas_technique} — {alert.message}")
 ```
@@ -70,7 +70,7 @@ docker compose up
 ```
 
 The compose setup expects user-supplied `./data/traces.jsonl` and
-`./data/model.pkl` — train a baseline first and copy both files into `data/`.
+`./data/model.json` — train a baseline first and copy both files into `data/`.
 
 ## Features
 

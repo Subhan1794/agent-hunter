@@ -11,8 +11,10 @@ from rich.console import Console
 from agent_hunter.models.alerts import Alert
 from agent_hunter.models.events import AgentEvent
 from agent_hunter.reporting.console import render_alerts_rich, render_summary_table
-from agent_hunter.reporting.json_report import build_json_report
-from agent_hunter.reporting.sarif import build_sarif
+from agent_hunter.reporting.json_report import build_json_report, write_json_report
+from agent_hunter.reporting.sarif import build_sarif, write_sarif
+
+FORMATS = ("rich", "json", "sarif")
 
 
 def format_output(
@@ -23,18 +25,25 @@ def format_output(
     events: list[AgentEvent] | None = None,
 ) -> str:
     """Render alerts in the requested format and return the rendered text."""
+    if output not in FORMATS:
+        raise typer.BadParameter(
+            f"unknown output format: {output!r} (choices: {', '.join(FORMATS)})"
+        )
     if output == "json":
+        if output_path:
+            write_json_report(alerts, output_path, events)
+            typer.echo(f"JSON report written to {output_path}")
+            return json.dumps(build_json_report(alerts, events), indent=2)
         text = json.dumps(build_json_report(alerts, events), indent=2)
         typer.echo(text)
         return text
     if output == "sarif":
-        doc = build_sarif(alerts)
-        text = json.dumps(doc, indent=2)
         if output_path:
-            Path(output_path).write_text(text, encoding="utf-8")
+            write_sarif(alerts, output_path)
             typer.echo(f"SARIF report written to {output_path}")
-        else:
-            typer.echo(text)
+            return json.dumps(build_sarif(alerts), indent=2)
+        text = json.dumps(build_sarif(alerts), indent=2)
+        typer.echo(text)
         return text
     # rich (default)
     text = render_alerts_rich(alerts, console=console)

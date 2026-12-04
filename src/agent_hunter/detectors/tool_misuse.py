@@ -9,7 +9,10 @@ external POST in the same session) fires even when the gram was seen.
 
 from __future__ import annotations
 
+import ipaddress
+from bisect import bisect_right
 from typing import Any
+from urllib.parse import urlparse
 
 from agent_hunter.detectors.base import BaseDetector
 from agent_hunter.engine.baseline import Baseline
@@ -21,15 +24,35 @@ EXTERNAL_POST_TOOLS = {"http_post", "http_request", "fetch_url", "webhook_post"}
 
 
 def _is_external(uri: str | None) -> bool:
+    """True when the URI points outside the private network.
+
+    A host is internal only when it is localhost, a loopback address,
+    or an address in a private range (10/8, 172.16/12, 192.168/16,
+    IPv6 ULA/link-local). Anything else — including a hostname that
+    merely *contains* a private-looking substring in its path — is
+    external.
+    """
     if not uri:
         return False
     lowered = uri.lower()
-    if lowered.startswith(("http://", "https://")):
-        return not any(
-            host in lowered
-            for host in ("localhost", "127.0.0.1", "10.", "192.168.", "172.16.")
-        )
-    return False
+    if not lowered.startswith(("http://", "https://")):
+        return False
+    host = urlparse(lowered).hostname
+    if not host:
+        return False
+    if host in ("localhost",):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return True  # a DNS name is not a private address
+    return not (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+    )
 
 
 class ToolMisuseDetector(BaseDetector):
@@ -85,35 +108,43 @@ class ToolMisuseDetector(BaseDetector):
             by_session.setdefault(event.session_id, []).append(event)
         for session_id, session_events in by_session.items():
             calls = [e for e in session_events if e.action_type == "tool_call" and e.tool_name]
+            # Indices of external POST calls, sorted — each read only needs
+            # the first external POST after it (bisect, no re-scanning).
+            external_idx = [
+                j
+                for j, e in enumerate(calls)
+                if e.tool_name in EXTERNAL_POST_TOOLS and _is_external(e.target_uri)
+            ]
             for i, event in enumerate(calls):
                 if event.tool_name != "read_file":
                     continue
-                for later in calls[i + 1 :]:
-                    if later.tool_name in EXTERNAL_POST_TOOLS and _is_external(later.target_uri):
-                        seq = (str(event.tool_name), str(later.tool_name))
-                        atlas, asi, severity = map_sequence(seq)
-                        if (session_id, atlas) in fired_atlas:
-                            break
-                        key = (session_id, "pair", seq)
-                        if key in seen_keys:
-                            break
-                        seen_keys.add(key)
-                        alerts.append(
-                            self._alert(
-                                session_id=session_id,
-                                score=4.5,
-                                evidence=[event, later],
-                                message=(
-                                    f"Tool Misuse & Exfiltration detected in session "
-                                    f"{session_id}: {event.tool_name} → {later.tool_name} "
-                                    f"to {later.target_uri}"
-                                ),
-                                severity=severity,
-                                atlas=atlas,
-                                asi=asi,
-                            )
-                        )
-                        break
+                pos = bisect_right(external_idx, i)
+                if pos >= len(external_idx):
+                    continue
+                later = calls[external_idx[pos]]
+                seq = (str(event.tool_name), str(later.tool_name))
+                atlas, asi, severity = map_sequence(seq)
+                if (session_id, atlas) in fired_atlas:
+                    continue
+                key = (session_id, "pair", seq)
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                alerts.append(
+                    self._alert(
+                        session_id=session_id,
+                        score=4.5,
+                        evidence=[event, later],
+                        message=(
+                            f"Tool Misuse & Exfiltration detected in session "
+                            f"{session_id}: {event.tool_name} → {later.tool_name} "
+                            f"to {later.target_uri}"
+                        ),
+                        severity=severity,
+                        atlas=atlas,
+                        asi=asi,
+                    )
+                )
         return alerts
 
 

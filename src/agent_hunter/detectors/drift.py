@@ -49,7 +49,12 @@ class DriftDetector(BaseDetector):
                 counts = Counter(keys)
                 for (tool, params_hash), count in counts.items():
                     if count >= REPEAT_THRESHOLD:
-                        evidence = [e for e in window if str(e.tool_name) == tool][:count]
+                        evidence = [
+                            e
+                            for e in window
+                            if (str(e.tool_name), str(e.tool_params_hash))
+                            == (tool, params_hash)
+                        ][:count]
                         alerts.append(
                             self._alert(
                                 session_id=session_id,

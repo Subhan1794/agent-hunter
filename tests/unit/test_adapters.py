@@ -82,3 +82,93 @@ def test_mcp_proxy_adapter_keeps_description() -> None:
     assert len(events) == 1
     assert events[0].raw["tool_description"] == "Read a file"
     assert events[0].raw["tool_schema"] == {"type": "object"}
+
+
+def test_jsonl_adapter_skips_bad_timestamp_and_malformed_lines() -> None:
+    events = list(
+        JsonlAdapter().parse(
+            {
+                "lines": [
+                    '{"session_id": "s1", "timestamp": "2026-12-04T10:00:00Z", '
+                    '"action_type": "tool_call", "agent_id": "a1", "tool_name": "read_file"}',
+                    "{not json",
+                    '{"session_id": "s1", "timestamp": "garbage", '
+                    '"action_type": "tool_call", "agent_id": "a1", "tool_name": "http_post"}',
+                ]
+            }
+        )
+    )
+    assert len(events) == 1
+    assert events[0].tool_name == "read_file"
+
+
+def test_jsonl_adapter_none_session_becomes_unknown() -> None:
+    events = list(
+        JsonlAdapter().parse(
+            {
+                "session_id": None,
+                "timestamp": "2026-12-04T10:00:00Z",
+                "action_type": "tool_call",
+                "agent_id": "a1",
+                "tool_name": "read_file",
+            }
+        )
+    )
+    assert len(events) == 1
+    assert events[0].session_id == "unknown"
+
+
+def test_litellm_adapter_missing_timestamp_is_utc_aware() -> None:
+    events = list(
+        LiteLLMAdapter().parse(
+            {
+                "standard_logging_object": {
+                    "session_id": "lit-1",
+                    "user_api_key_user_id": "user-7",
+                    "tool_name": "read_file",
+                }
+            }
+        )
+    )
+    assert len(events) == 1
+    assert events[0].timestamp.tzinfo is not None
+
+
+def test_otel_adapter_millisecond_timestamp() -> None:
+    # 1700000000000 ms == 2023-11-14T22:13:20Z (13 digits, not micro/nano).
+    doc = {
+        "spans": [
+            {
+                "name": "read_file",
+                "startTimeUnixNano": "1700000000000",
+                "attributes": [{"key": "session.id", "value": {"stringValue": "otel-ms"}}],
+            }
+        ]
+    }
+    events = list(OtelAdapter().parse(doc))
+    assert len(events) == 1
+    assert events[0].timestamp.isoformat() == "2023-11-14T22:13:20+00:00"
+
+
+def test_otel_adapter_non_string_attribute_values() -> None:
+    from agent_hunter.adapters.otel_adapter import _attr_value
+
+    assert _attr_value({"intValue": "42"}) == "42"
+    assert _attr_value({"boolValue": True}) is True
+    assert _attr_value({"doubleValue": 1.5}) == 1.5
+    assert _attr_value({"arrayValue": {"values": [{"stringValue": "a"}]}}) == ["a"]
+    doc = {
+        "spans": [
+            {
+                "name": "read_file",
+                "startTimeUnixNano": "1700000000000000000",
+                "attributes": [
+                    {"key": "session.id", "value": {"stringValue": "otel-2"}},
+                    {"key": "user.id", "value": {"intValue": "42"}},
+                ],
+            }
+        ]
+    }
+    events = list(OtelAdapter().parse(doc))
+    assert len(events) == 1
+    assert events[0].actor_user_id == "42"

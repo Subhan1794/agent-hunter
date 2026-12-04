@@ -55,21 +55,6 @@ class Scorer:
                     )
         return anomalies
 
-    def window_scores(self, events: list[AgentEvent], window_size: int = 10) -> list[float]:
-        """Per-window anomaly rate (fraction of unseen 3-grams)."""
-        ordered = sorted(events, key=lambda e: e.timestamp)
-        tools = [e.tool_name for e in ordered if e.action_type == "tool_call" and e.tool_name]
-        scores: list[float] = []
-        for start in range(0, max(1, len(tools)), window_size):
-            window = tools[start : start + window_size]
-            if len(window) < NGRAM:
-                scores.append(0.0)
-                continue
-            grams = [tuple(window[i : i + NGRAM]) for i in range(len(window) - NGRAM + 1)]
-            unseen = sum(1 for g in grams if self.baseline.tool_seq_counts.get(g, 0) == 0)
-            scores.append(unseen / len(grams))
-        return scores
-
     def cusum_drift(
         self, scores: list[float], drift_threshold: float = 1.2
     ) -> dict[str, Any]:

@@ -32,13 +32,3 @@ class Alert(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     action: Optional[str] = None
     notify: Optional[str] = None
-
-
-class Finding(BaseModel):
-    """A grouped finding (one detector + one session)."""
-
-    session_id: str
-    detector: str
-    severity: Severity
-    alerts: list[Alert] = Field(default_factory=list)
-    summary: str = ""

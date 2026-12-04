@@ -47,8 +47,9 @@ def apply_gates(
     alerts: list[Alert],
     events: list[AgentEvent],
     allowlisted_pairs: list[tuple[str, str]] | None = None,
+    detectors_ran: int = 0,
 ) -> tuple[list[Alert], dict[str, object]]:
     """Run both gates; return (filtered alerts, negative-result verdict)."""
     filtered = FalsePositiveGate(allowlisted_pairs).filter(alerts)
-    verdict = NegativeResultGate().check(events, detectors_ran=5)
+    verdict = NegativeResultGate().check(events, detectors_ran=detectors_ran)
     return filtered, verdict

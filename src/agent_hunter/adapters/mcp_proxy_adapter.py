@@ -30,7 +30,9 @@ class McpProxyAdapter(BaseAdapter):
                 "agent_id": raw.get("agent_id") or "mcp-proxy",
                 "tool_name": None,
             }
-            yield _event_from_dict(record)
+            event = _event_from_dict(record)
+            if event is not None:
+                yield event
             return
         params = raw.get("params") or {}
         tool_name = raw.get("tool_name") or params.get("name")
@@ -46,6 +48,8 @@ class McpProxyAdapter(BaseAdapter):
             "span_id": raw.get("span_id"),
         }
         event = _event_from_dict({k: v for k, v in record.items() if v is not None})
+        if event is None:
+            return
         # Keep description/schema in raw for the rug-pull detector.
         event.raw["tool_description"] = raw.get("tool_description") or raw.get("description")
         event.raw["tool_schema"] = raw.get("tool_schema") or raw.get("inputSchema")

@@ -3,4 +3,4 @@ services:
     build: .
     volumes:
       - ./data:/data
-    command: hunt -i /data/traces.jsonl -a jsonl -b /data/model.pkl
+    command: hunt -i /data/traces.jsonl -a jsonl -b /data/model.json
