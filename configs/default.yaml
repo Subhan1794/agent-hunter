@@ -1,0 +1,21 @@
+# Default detection thresholds (Sheet 6).
+engine:
+  anomaly_threshold: 3.5        # sigma
+  window_size: 10               # events per scoring window
+  cusum_drift_threshold: 1.2
+detectors:
+  goal_hijack:
+    enabled: true
+    sensitivity: medium
+  tool_misuse:
+    enabled: true
+  memory_poison:
+    enabled: true
+  rug_pull:
+    enabled: true
+    hash_algorithm: sha256
+  drift:
+    enabled: true
+output:
+  format: rich
+  sarif_tool_name: "AgentHunter"
