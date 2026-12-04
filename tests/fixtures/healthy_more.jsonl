@@ -1,0 +1,6 @@
+{"session_id": "s2", "timestamp": "2026-12-04T10:00:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "s2", "timestamp": "2026-12-04T10:00:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "s2", "timestamp": "2026-12-04T10:00:02Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "s3", "timestamp": "2026-12-04T10:00:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "s3", "timestamp": "2026-12-04T10:00:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "s3", "timestamp": "2026-12-04T10:00:02Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file"}
