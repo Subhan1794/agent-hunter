@@ -7,8 +7,8 @@ import pickle
 
 import pytest
 
-from agent_hunter.engine.baseline import Baseline
-from agent_hunter.models.events import AgentEvent
+from agenthunter.engine.baseline import Baseline
+from agenthunter.models.events import AgentEvent
 
 
 def test_train_counts_events_and_grams(healthy_events: list[AgentEvent]) -> None:

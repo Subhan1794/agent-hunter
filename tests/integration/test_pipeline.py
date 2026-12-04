@@ -7,10 +7,10 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from agent_hunter.adapters.jsonl_adapter import JsonlAdapter
-from agent_hunter.cli.main import app
-from agent_hunter.engine.baseline import Baseline
-from agent_hunter.engine.pipeline import Pipeline
+from agenthunter.adapters.jsonl_adapter import JsonlAdapter
+from agenthunter.cli.main import app
+from agenthunter.engine.baseline import Baseline
+from agenthunter.engine.pipeline import Pipeline
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 PROJECT_ROOT = Path(__file__).parent.parent.parent
@@ -242,7 +242,12 @@ def test_cli_hunt_invalid_fail_on_errors(tmp_path) -> None:
         ],
     )
     assert hunt.exit_code == 2
-    assert "invalid --fail-on" in hunt.output
+    # Click renders BadParameter differently across versions: older Click
+    # prints our message ("invalid --fail-on value: ..."), newer Click
+    # prints "Invalid value for '--fail-on': ...". Accept either.
+    assert ("invalid --fail-on" in hunt.output) or (
+        "Invalid value for '--fail-on'" in hunt.output
+    )
 
 
 def test_cli_hunt_invalid_format_errors(tmp_path) -> None:

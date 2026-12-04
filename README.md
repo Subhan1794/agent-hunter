@@ -56,7 +56,7 @@ agent-hunter hunt -i tests/fixtures/malicious_trace.jsonl -a litellm -b model.js
 Programmatic use (see `examples/quickstart.py`):
 
 ```python
-from agent_hunter.engine.pipeline import Pipeline
+from agenthunter.engine.pipeline import Pipeline
 
 result = Pipeline(adapter="jsonl", baseline_path="model.json").run("traces.jsonl")
 for alert in result.alerts:

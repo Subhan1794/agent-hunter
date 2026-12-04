@@ -6,9 +6,9 @@ import json
 import tempfile
 from pathlib import Path
 
-from agent_hunter.adapters.jsonl_adapter import JsonlAdapter
-from agent_hunter.engine.baseline import Baseline
-from agent_hunter.engine.pipeline import Pipeline
+from agenthunter.adapters.jsonl_adapter import JsonlAdapter
+from agenthunter.engine.baseline import Baseline
+from agenthunter.engine.pipeline import Pipeline
 
 ROOT = Path(__file__).resolve().parent.parent
 

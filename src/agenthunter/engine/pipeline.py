@@ -1,0 +1,179 @@
+"""Detection pipeline — orchestrates ingest → detect → output.
+
+Sheet 3 — ``ADAPTERS = {"jsonl": JsonlAdapter, "litellm": LiteLLMAdapter}``
+(plus OTel and MCP proxy). ``Pipeline.run(path)`` reads lines, parses,
+scores, runs the detectors, applies the gates and the sentinel policy.
+
+Malformed input never kills the run: a line that is not valid JSON is
+skipped with a warning (``read_events`` is the single input-reading
+helper used by both the pipeline and the ``baseline train`` command).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any
+
+from agenthunter.adapters.base import BaseAdapter
+from agenthunter.adapters.jsonl_adapter import JsonlAdapter
+from agenthunter.adapters.litellm_adapter import LiteLLMAdapter
+from agenthunter.adapters.mcp_proxy_adapter import McpProxyAdapter
+from agenthunter.adapters.otel_adapter import OtelAdapter
+from agenthunter.detectors import ALL_DETECTORS
+from agenthunter.engine.baseline import Baseline
+from agenthunter.engine.gates import apply_gates
+from agenthunter.engine.scorer import Scorer
+from agenthunter.models.alerts import Alert
+from agenthunter.models.events import AgentEvent
+from agenthunter.utils.config import load_config, load_policy
+from agenthunter.utils.logging import get_logger
+
+logger: logging.Logger = get_logger(__name__)
+
+ADAPTERS: dict[str, type[BaseAdapter]] = {
+    "jsonl": JsonlAdapter,
+    "litellm": LiteLLMAdapter,
+    "otel": OtelAdapter,
+    "mcp": McpProxyAdapter,
+    "mcp_proxy": McpProxyAdapter,
+}
+
+
+def read_events(path: str | Path, adapter: BaseAdapter) -> list[AgentEvent]:
+    """Read a telemetry file with one adapter.
+
+    A malformed JSON line is skipped with a warning instead of crashing
+    the run; a malformed whole-document (OTel) file is a hard error
+    because it cannot be partially parsed.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+    events: list[AgentEvent] = []
+    if isinstance(adapter, JsonlAdapter):
+        lines: list[Any] = []
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            try:
+                lines.append(json.loads(line))
+            except json.JSONDecodeError:
+                logger.warning("skipping malformed JSON line in %s: %.80s", path, line)
+        events.extend(adapter.parse({"lines": lines}))
+        return events
+    if isinstance(adapter, OtelAdapter):
+        try:
+            doc = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid OTel JSON document {path}: {exc}") from exc
+        events.extend(adapter.parse(doc))
+        return events
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            logger.warning("skipping malformed JSON line in %s: %.80s", path, line)
+            continue
+        if isinstance(record, dict):
+            try:
+                events.extend(adapter.parse(record))
+            except (ValueError, TypeError) as exc:
+                logger.warning("skipping unparsable record in %s: %s", path, exc)
+    return events
+
+
+class PipelineResult:
+    """Outcome of one pipeline run."""
+
+    def __init__(
+        self,
+        events: list[AgentEvent],
+        alerts: list[Alert],
+        anomalies: list[dict[str, Any]],
+        clean: bool,
+        clean_reason: str,
+    ) -> None:
+        self.events = events
+        self.alerts = alerts
+        self.anomalies = anomalies
+        self.clean = clean
+        self.clean_reason = clean_reason
+
+
+class Pipeline:
+    """adapter → normalizer → detector(s) → scorer → mapper → gate → report."""
+
+    def __init__(
+        self,
+        adapter: str | BaseAdapter = "jsonl",
+        baseline_path: str | Path | None = None,
+        config_path: str | Path | None = None,
+        policy_path: str | Path | None = None,
+    ) -> None:
+        if isinstance(adapter, str):
+            if adapter not in ADAPTERS:
+                raise ValueError(f"unknown adapter: {adapter} (choices: {sorted(ADAPTERS)})")
+            self.adapter: BaseAdapter = ADAPTERS[adapter]()
+        else:
+            self.adapter = adapter
+        self.config = load_config(config_path)
+        self.baseline = Baseline.load(baseline_path) if baseline_path else Baseline()
+        self.policy = load_policy(policy_path)
+        self.scorer = Scorer(
+            self.baseline, threshold=float(self.config["engine"]["anomaly_threshold"])
+        )
+
+    # -- input ---------------------------------------------------------
+    def _read_events(self, path: str | Path) -> list[AgentEvent]:
+        return read_events(path, self.adapter)
+
+    def _apply_policy(self, alerts: list[Alert]) -> list[Alert]:
+        for alert in alerts:
+            for rule in self.policy.get("rules", []):
+                match = rule.get("match", {})
+                atlas = match.get("atlas")
+                severity = match.get("severity")
+                if atlas and atlas != alert.atlas_technique:
+                    continue
+                if severity and severity != alert.severity:
+                    continue
+                alert.action = str(rule.get("action", "alert")).upper()
+                alert.notify = rule.get("notify")
+                break
+        return alerts
+
+    # -- run -----------------------------------------------------------
+    def run(self, path: str | Path) -> PipelineResult:
+        events = self._read_events(path)
+        return self.run_events(events)
+
+    def run_events(self, events: list[AgentEvent]) -> PipelineResult:
+        anomalies = self.scorer.score(events)
+        alerts: list[Alert] = []
+        enabled = self.config.get("detectors", {})
+        detectors_ran = 0
+        for detector_cls in ALL_DETECTORS:
+            probe = detector_cls()
+            if not enabled.get(probe.name, {}).get("enabled", True):
+                continue
+            detectors_ran += 1
+            alerts.extend(probe.detect(events, baseline=self.baseline, anomalies=anomalies))
+        # De-duplicate identical (session, detector, atlas, message) alerts.
+        unique: dict[tuple[str, str, str, str], Alert] = {}
+        for alert in alerts:
+            unique.setdefault(
+                (alert.session_id, alert.detector, alert.atlas_technique, alert.message), alert
+            )
+        alerts = list(unique.values())
+        alerts, gate_verdict = apply_gates(alerts, events, detectors_ran=detectors_ran)
+        alerts = self._apply_policy(alerts)
+        clean = bool(gate_verdict.get("clean")) and not alerts
+        return PipelineResult(
+            events=events,
+            alerts=alerts,
+            anomalies=anomalies,
+            clean=clean,
+            clean_reason=str(gate_verdict.get("reason", "")),
+        )

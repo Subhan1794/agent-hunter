@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from agent_hunter.engine.gates import FalsePositiveGate, NegativeResultGate
-from agent_hunter.engine.mapper import map_anomaly, map_sequence
-from agent_hunter.models.alerts import Alert
+from agenthunter.engine.gates import FalsePositiveGate, NegativeResultGate
+from agenthunter.engine.mapper import map_anomaly, map_sequence
+from agenthunter.models.alerts import Alert
 from tests.conftest import make_event
 
 

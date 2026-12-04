@@ -1,0 +1,65 @@
+"""`agent-hunter hunt` — run detection against a telemetry file."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
+
+import typer
+from rich.console import Console
+
+from agenthunter.cli.formatters import format_output
+from agenthunter.engine.pipeline import Pipeline
+
+SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+
+
+def run(
+    input: Path = typer.Option(..., "--input", "-i", help="Telemetry file to hunt in"),
+    adapter: str = typer.Option(
+        "jsonl", "--adapter", "-a", help="Adapter: jsonl, litellm, otel, mcp, mcp_proxy"
+    ),
+    baseline: Path = typer.Option(..., "--baseline", "-b", help="Trained baseline .json"),
+    output: str = typer.Option("rich", "--format", "-f", help="Output format: rich, json, sarif"),
+    output_path: Optional[Path] = typer.Option(
+        None, "--output", "-o", help="Write the json/sarif report to this file"
+    ),
+    fail_on: str = typer.Option(
+        "critical", "--fail-on", help="Exit 1 when an alert of this severity or higher fires"
+    ),
+    config: Optional[Path] = typer.Option(None, "--config", help="YAML config file"),
+    policy: Optional[Path] = typer.Option(None, "--policy", help="Sentinel policy JSON"),
+) -> None:
+    """Run detection against a telemetry file."""
+    console = Console()
+    if fail_on.lower() not in SEVERITY_RANK:
+        raise typer.BadParameter(
+            f"invalid --fail-on value: {fail_on!r} (choices: {sorted(SEVERITY_RANK)})"
+        )
+    pipeline = Pipeline(
+        adapter=adapter, baseline_path=baseline, config_path=config, policy_path=policy
+    )
+    result = pipeline.run(input)
+    if not result.alerts:
+        if result.clean:
+            # The rich renderer prints the clean message exactly once.
+            format_output(
+                result.alerts, output, console=console, events=result.events,
+                output_path=output_path,
+            )
+        else:
+            # Inconclusive is NOT clean — surface the gate's reason.
+            console.print(f"[yellow]Inconclusive — {result.clean_reason}[/yellow]")
+            if output in ("json", "sarif"):
+                format_output(
+                    result.alerts, output, console=console, events=result.events,
+                    output_path=output_path,
+                )
+    else:
+        format_output(
+            result.alerts, output, console=console, events=result.events,
+            output_path=output_path,
+        )
+    threshold = SEVERITY_RANK[fail_on.lower()]
+    if any(SEVERITY_RANK[a.severity] >= threshold for a in result.alerts):
+        raise typer.Exit(code=1)

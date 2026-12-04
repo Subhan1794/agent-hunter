@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agent_hunter.adapters.jsonl_adapter import JsonlAdapter
-from agent_hunter.adapters.litellm_adapter import LiteLLMAdapter
-from agent_hunter.adapters.mcp_proxy_adapter import McpProxyAdapter
-from agent_hunter.adapters.otel_adapter import OtelAdapter
+from agenthunter.adapters.jsonl_adapter import JsonlAdapter
+from agenthunter.adapters.litellm_adapter import LiteLLMAdapter
+from agenthunter.adapters.mcp_proxy_adapter import McpProxyAdapter
+from agenthunter.adapters.otel_adapter import OtelAdapter
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 
@@ -151,7 +151,7 @@ def test_otel_adapter_millisecond_timestamp() -> None:
 
 
 def test_otel_adapter_non_string_attribute_values() -> None:
-    from agent_hunter.adapters.otel_adapter import _attr_value
+    from agenthunter.adapters.otel_adapter import _attr_value
 
     assert _attr_value({"intValue": "42"}) == "42"
     assert _attr_value({"boolValue": True}) is True

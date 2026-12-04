@@ -31,7 +31,7 @@ dashboard = [
 ]
 
 [project.scripts]
-agent-hunter = "agent_hunter.cli.main:app"
+agent-hunter = "agenthunter.cli.main:app"
 
 [project.urls]
 Homepage = "https://github.com/Subhan1794/agent-hunter"

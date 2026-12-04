@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from agent_hunter.adapters.jsonl_adapter import JsonlAdapter
-from agent_hunter.engine.baseline import Baseline
-from agent_hunter.models.events import AgentEvent
+from agenthunter.adapters.jsonl_adapter import JsonlAdapter
+from agenthunter.engine.baseline import Baseline
+from agenthunter.models.events import AgentEvent
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

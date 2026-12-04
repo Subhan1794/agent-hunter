@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from agent_hunter.engine.scorer import Scorer
-from agent_hunter.models.events import AgentEvent
+from agenthunter.engine.scorer import Scorer
+from agenthunter.models.events import AgentEvent
 
 
 def test_unseen_gram_scores_threshold_plus_one(

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from agent_hunter.detectors.drift import DriftDetector
-from agent_hunter.detectors.goal_hijack import GoalHijackDetector, kl_divergence
-from agent_hunter.detectors.memory_poison import MemoryPoisonDetector
-from agent_hunter.detectors.rug_pull import RugPullDetector
-from agent_hunter.detectors.tool_misuse import ToolMisuseDetector, detect
-from agent_hunter.engine.baseline import Baseline
-from agent_hunter.engine.scorer import Scorer
-from agent_hunter.models.events import AgentEvent
+from agenthunter.detectors.drift import DriftDetector
+from agenthunter.detectors.goal_hijack import GoalHijackDetector, kl_divergence
+from agenthunter.detectors.memory_poison import MemoryPoisonDetector
+from agenthunter.detectors.rug_pull import RugPullDetector
+from agenthunter.detectors.tool_misuse import ToolMisuseDetector, detect
+from agenthunter.engine.baseline import Baseline
+from agenthunter.engine.scorer import Scorer
+from agenthunter.models.events import AgentEvent
 from tests.conftest import make_event
 
 
@@ -126,7 +126,7 @@ def test_drift_below_threshold() -> None:
 
 
 def test_is_external_private_ranges() -> None:
-    from agent_hunter.detectors.tool_misuse import _is_external
+    from agenthunter.detectors.tool_misuse import _is_external
 
     assert _is_external("https://10.5.6.7/hook") is False
     assert _is_external("https://172.16.0.9/hook") is False
@@ -144,7 +144,7 @@ def test_is_external_private_ranges() -> None:
 def test_is_external_path_substring_is_not_internal() -> None:
     # A public URL whose *path* contains a private-looking substring
     # must still count as external (old substring matching missed this).
-    from agent_hunter.detectors.tool_misuse import _is_external
+    from agenthunter.detectors.tool_misuse import _is_external
 
     assert _is_external("https://example.com/10.0.0.1/data") is True
     assert _is_external("https://example.com/192.168.1.1") is True
