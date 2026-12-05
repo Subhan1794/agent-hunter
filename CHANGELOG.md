@@ -3,6 +3,82 @@
 All notable changes to Agent Hunter are documented here. The format is based
 on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0] - 2026-12-05
+
+> v0.6.0 is the one-click cloud gateway release: a new person can use
+> Agent Hunter in 30 seconds, with any major provider, from one
+> integration — and the tool keeps teaching itself from the traffic
+> it sees.
+
+### Added
+
+- **One-click cloud gateway (`agent-hunter gateway`).** Stdlib-only
+  local HTTP gateway on `127.0.0.1:8787`, OpenAI-compatible
+  `POST /v1/chat/completions` (streaming and non-streaming) plus
+  `GET /healthz`. Provider presets for OpenAI, Gemini, Grok,
+  DeepSeek, OpenRouter, and local Ollama. Sessions are logged as
+  JSONL with live Pipeline detection; `Authorization` is stripped
+  from traces. See [docs/gateway.md](docs/gateway.md).
+- **Setup wizard (`agent-hunter setup`).** Interactive setup (or
+  `--yes` for scripts): picks a provider, asks for the key with
+  hidden input (`getpass`, no echo) or reads the provider env var
+  if set, validates it with a cheap `GET /v1/models` call, stores
+  it in `~/.config/agent-hunter/credentials.json` (mode 0600, dir
+  0700, one entry per provider), writes the provider preset into
+  `config.yaml`, and prints the exact one-line integration per
+  framework (OpenAI SDK `base_url`, LangChain/LiteLLM, generic
+  HTTP). The key never goes into `config.yaml`, the repo, traces,
+  or logs; listing shows only the last 4 characters;
+  `setup --remove-provider <name>` deletes a stored key. An env
+  var, when set, always wins over a stored key.
+- **Auto self-training.** Sessions that raise no alert are learned
+  into the baseline automatically; alert sessions are never
+  learned. Writes are atomic (temp file + rename) with a backup of
+  the previous baseline. See [docs/self-learning.md](docs/self-learning.md).
+- **Self-filtering.** Sequences seen in at least 5 clean sessions
+  stop alerting, and the token budget adapts to healthy traffic
+  (1.5x the highest healthy session total).
+- **`agent-hunter learn`.** `learn --status` shows what the mind
+  has learned (sessions, sequences, adaptive budget, last learn
+  time); `learn --reset` clears the learned state.
+- **Control panel (`agent-hunter panel`).** A local web UI on
+  `127.0.0.1:8081` behind a username+password login (salted scrypt
+  hash, standard library). Pages: overview, providers, alerts,
+  sessions, learning, settings. One-click connect for all 15
+  providers (see below) — paste the key, the panel validates it
+  with a cheap models-list call before saving, and the card flips
+  to Connected. See [docs/panel.md](docs/panel.md).
+- **Fernet encryption of stored secrets.** Provider keys and
+  panel-entered webhook/SMTP settings are encrypted with Fernet
+  (`cryptography` package); the Fernet key is derived from the
+  login password with PBKDF2, so it exists only in memory while
+  logged in. The login password itself is never stored (salted
+  scrypt hash only). Traces, sessions logs, reports, and the
+  learning log are NOT encrypted — same files the gateway writes.
+  Forgot password has no recovery: `setup --reset-login`
+  destroys the login and the encrypted store with it, and every
+  stored key must be re-entered.
+- **15 one-click providers.** OpenAI/ChatGPT, Gemini, Grok,
+  Claude, Kimi, DeepSeek, OpenRouter, Ollama, Mistral,
+  Perplexity, Cohere, Together, Fireworks, Groq, Azure OpenAI.
+  Claude's key is stored and validated in the panel, but gateway
+  forwarding is OpenAI-compatible only — Claude traffic goes via
+  the LiteLLM callback adapter. Azure OpenAI needs its endpoint
+  URL as well as the key. An env var, when set, always wins over
+  a stored key.
+- **Panel notifications — auto-notify toggle + test button.**
+  Settings holds an auto-notify switch (off by default) and a Test
+  button; both reuse the existing `notify()` path — only
+  Critical/High alerts are ever sent, at most 10 per message,
+  through Slack, Discord, and SMTP as configured. The test sends
+  one synthetic Critical test alert and reports per-channel
+  success; unconfigured channels are skipped, never failed.
+
+### Changed
+
+- Version 0.6.0. The operator Deployment image is now
+  `agent-hunter:0.6.0`.
+
 ## [0.5.0] - 2026-12-05
 
 > v0.5.0 adds the Kubernetes operator — the remaining item from the

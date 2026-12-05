@@ -28,8 +28,8 @@ spec:
       containers:
         - name: controller
           # TODO: replace with your published image, e.g.
-          # ghcr.io/subhan1794/agent-hunter-operator:0.5.0
-          image: agent-hunter:0.5.0
+          # ghcr.io/subhan1794/agent-hunter-operator:0.6.0
+          image: agent-hunter:0.6.0
           imagePullPolicy: IfNotPresent
           command: ["python", "/app/k8s_operator/run_controller.py"]
           args: ["--resync-seconds", "60"]

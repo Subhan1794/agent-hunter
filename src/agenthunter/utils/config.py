@@ -128,6 +128,31 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "use_tls": True,
         },
     },
+    # One-click gateway (v0.6.0): local OpenAI-compatible proxy the
+    # user's agent points at once; ALL traffic then flows through
+    # detection. Keys come from env vars or the encrypted credential
+    # store — never from this file.
+    "gateway": {
+        "provider": "openai",
+        "host": "127.0.0.1",
+        "port": 8787,
+        "base_url": None,
+        "traces_dir": None,
+    },
+    # Self-training (v0.6.0): auto-learn clean gateway sessions into
+    # the baseline, and let the token budget follow the baseline
+    # (1.5x the largest healthy session) when no explicit budget was
+    # set. Both default OFF here — plain `hunt` stays deterministic
+    # (budget default 100_000, no auto-learning) — and the gateway
+    # and `setup` enable them (their setdefault/assignment only
+    # works because the keys are ABSENT from these defaults; a user
+    # who sets either to false in config.yaml keeps it off).
+    "learning": {
+        "max_events_per_session": 200,
+        "max_baseline_bytes": 5_242_880,
+    },
+    # Control panel (v0.6.0): live web UI behind a scrypt login.
+    "panel": {"host": "127.0.0.1", "port": 8081},
     "output": {"format": "rich", "sarif_tool_name": "AgentHunter"},
 }
 
@@ -361,4 +386,43 @@ def validate_config(config: dict[str, Any]) -> list[str]:
     output = config.get("output")
     if not isinstance(output, dict) or output.get("format") not in ("rich", "json", "sarif"):
         problems.append("'output.format' must be one of rich, json, sarif")
+    gateway = config.get("gateway")
+    if gateway is not None:
+        if not isinstance(gateway, dict):
+            problems.append("'gateway' must be a mapping with provider/host/port")
+        else:
+            port = gateway.get("port")
+            if port is not None and (not isinstance(port, int) or not 1 <= port <= 65535):
+                problems.append("'gateway.port' must be an integer 1-65535")
+            host = gateway.get("host")
+            if host is not None and not isinstance(host, str):
+                problems.append("'gateway.host' must be a string")
+            provider = gateway.get("provider")
+            if provider is not None and not isinstance(provider, str):
+                problems.append("'gateway.provider' must be a string")
+    learning = config.get("learning")
+    if learning is not None:
+        if not isinstance(learning, dict):
+            problems.append("'learning' must be a mapping with auto/adaptive_budget")
+        else:
+            for key in ("auto", "adaptive_budget"):
+                if learning.get(key) is not None and not isinstance(learning.get(key), bool):
+                    problems.append(f"'learning.{key}' must be true or false")
+            max_events = learning.get("max_events_per_session")
+            if max_events is not None and (not isinstance(max_events, int) or max_events <= 0):
+                problems.append("'learning.max_events_per_session' must be a positive integer")
+            max_bytes = learning.get("max_baseline_bytes")
+            if max_bytes is not None and (not isinstance(max_bytes, int) or max_bytes <= 0):
+                problems.append("'learning.max_baseline_bytes' must be a positive integer")
+    panel = config.get("panel")
+    if panel is not None:
+        if not isinstance(panel, dict):
+            problems.append("'panel' must be a mapping with host/port")
+        else:
+            port = panel.get("port")
+            if port is not None and (not isinstance(port, int) or not 1 <= port <= 65535):
+                problems.append("'panel.port' must be an integer 1-65535")
+            host = panel.get("host")
+            if host is not None and not isinstance(host, str):
+                problems.append("'panel.host' must be a string")
     return problems

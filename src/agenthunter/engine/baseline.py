@@ -17,6 +17,8 @@ import json
 import math
 from collections import Counter, defaultdict
 from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
 
 from agenthunter.models.events import AgentEvent
 
@@ -34,6 +36,15 @@ _BASELINE_VERSION = 1
 
 def _sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _host_of(uri: str) -> str | None:
+    """Lowercased hostname of a URI, or None when there is none."""
+    try:
+        host = urlparse(uri).hostname
+    except ValueError:
+        return None
+    return host.lower() if host else None
 
 
 def extract_token_count(event: AgentEvent) -> int | None:
@@ -117,6 +128,15 @@ class Baseline:
         self.output_sizes: list[int] = []
         self.tool_desc_hashes: dict[str, str] = {}
         self.tool_schema_hashes: dict[str, str] = {}
+        # Destination hosts seen in healthy traffic (v0.6.0): a host
+        # the agent legitimately talks to is a KNOWN domain — it does
+        # not fire the exfiltration unknown-domain check (see
+        # engine.known_safe). Kept twice: as a set of hostnames
+        # (``known_domains``) and as per-host sighting counts
+        # (``known_hosts``) — the counts are what the learn CLI and
+        # the panel show, and what the prune step drops first.
+        self.known_domains: set[str] = set()
+        self.known_hosts: Counter[str] = Counter()
 
     # -- training ------------------------------------------------------
     def train(self, events: list[AgentEvent]) -> "Baseline":
@@ -133,6 +153,8 @@ class Baseline:
         self.output_sizes = []
         self.tool_desc_hashes = {}
         self.tool_schema_hashes = {}
+        self.known_domains = set()
+        self.known_hosts = Counter()
         return self.update(events)
 
     def update(self, events: list[AgentEvent]) -> "Baseline":
@@ -190,6 +212,16 @@ class Baseline:
                     self.tool_schema_hashes[event.tool_name] = _sha256_text(
                         json.dumps(schema, sort_keys=True, default=str)
                     )
+                # Destination hosts (target_uri, url, endpoint): a host
+                # seen in healthy traffic is a known domain, counted
+                # per sighting.
+                for uri_key in ("target_uri", "url", "endpoint"):
+                    uri = event.target_uri if uri_key == "target_uri" else event.raw.get(uri_key)
+                    if isinstance(uri, str) and uri:
+                        host = _host_of(uri)
+                        if host:
+                            self.known_domains.add(host)
+                            self.known_hosts[host] += 1
         return self
 
     # -- statistics ----------------------------------------------------
@@ -214,10 +246,9 @@ class Baseline:
         return _mean_std([float(s) for s in self.output_sizes])
 
     # -- persistence (JSON, never pickle) ------------------------------
-    def save(self, path: str | Path) -> Path:
-        target = Path(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        state = {
+    def to_state(self) -> dict[str, Any]:
+        """Serializable state dict (also the size estimate source)."""
+        state: dict[str, Any] = {
             "format": _BASELINE_FORMAT,
             "version": _BASELINE_VERSION,
             "event_count": self.event_count,
@@ -238,14 +269,39 @@ class Baseline:
             "output_sizes": list(self.output_sizes),
             "tool_desc_hashes": dict(sorted(self.tool_desc_hashes.items())),
             "tool_schema_hashes": dict(sorted(self.tool_schema_hashes.items())),
+            "known_domains": sorted(self.known_domains),
+            "known_hosts": dict(sorted(self.known_hosts.items())),
         }
-        target.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
-        return target
+        return state
+
+    def serialized_size(self) -> int:
+        """Approximate on-disk size of this baseline in bytes."""
+        return len(json.dumps(self.to_state(), sort_keys=True).encode("utf-8"))
+
+    def save(self, path: str | Path, key: Any | None = None) -> Path:
+        """Write the baseline (encrypted envelope when ``key`` is given).
+
+        ``key`` is a Fernet instance (see ``gateway.crypto``); with
+        no key the file is plain JSON, exactly as before.
+        """
+        from agenthunter.gateway.crypto import write_envelope
+
+        target = Path(path)
+        data = json.dumps(self.to_state(), indent=2, sort_keys=True).encode("utf-8")
+        return write_envelope(target, data, key)
 
     @classmethod
-    def load(cls, path: str | Path) -> "Baseline":
+    def load(cls, path: str | Path, key: Any | None = None) -> "Baseline":
+        """Load a baseline (decrypts an envelope when ``key`` is given).
+
+        Plain files load exactly as before; an encrypted file with no
+        (or a wrong) key raises ValueError.
+        """
+        from agenthunter.gateway.crypto import read_envelope
+
         try:
-            state = json.loads(Path(path).read_text(encoding="utf-8"))
+            raw = read_envelope(path, key)
+            state = json.loads(raw.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise ValueError(
                 f"baseline file {path} is not a valid {_BASELINE_FORMAT} JSON file "
@@ -301,4 +357,19 @@ class Baseline:
         obj.tool_schema_hashes = {
             str(k): str(v) for k, v in state.get("tool_schema_hashes", {}).items()
         }
+        obj.known_domains = {
+            str(h)
+            for h in state.get("known_domains", [])
+            if isinstance(h, str)
+        }
+        obj.known_hosts = Counter(
+            {str(k): int(v) for k, v in state.get("known_hosts", {}).items()}
+        )
+        # Backwards compatibility, both directions: files that stored
+        # only the set get count 1 per domain; files that stored only
+        # the Counter (v0.6.0 dev builds) get the set from its keys.
+        for host in obj.known_domains:
+            obj.known_hosts.setdefault(host, 1)
+        for host in obj.known_hosts:
+            obj.known_domains.add(host)
         return obj

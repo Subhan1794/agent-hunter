@@ -23,7 +23,10 @@ from agenthunter.adapters.mcp_proxy_adapter import McpProxyAdapter
 from agenthunter.adapters.otel_adapter import OtelAdapter
 from agenthunter.detectors import ALL_DETECTORS
 from agenthunter.engine.baseline import MIN_MATURE_BASELINE_EVENTS, Baseline
-from agenthunter.engine.budget import budget_alerts, budget_max_tokens
+from agenthunter.engine.budget import (
+    budget_alerts,
+    effective_budget_max_tokens,
+)
 from agenthunter.engine.enforcement import blocked_sessions
 from agenthunter.engine.gates import apply_gates
 from agenthunter.engine.scorer import Scorer
@@ -97,6 +100,7 @@ class PipelineResult:
         clean: bool,
         clean_reason: str,
         blocked_sessions: set[str] | None = None,
+        suppressed_alerts: list[Alert] | None = None,
     ) -> None:
         self.events = events
         self.alerts = alerts
@@ -106,6 +110,10 @@ class PipelineResult:
         # Sessions enforcement must block (empty unless the admin
         # opted into enforcement and a blocking alert fired).
         self.blocked_sessions: set[str] = set(blocked_sessions or set())
+        # Alerts the baseline itself suppressed as known-safe behavior
+        # (v0.6.0): excluded from `alerts` unless the run is verbose,
+        # but always available here for verbose/debug output.
+        self.suppressed_alerts: list[Alert] = list(suppressed_alerts or [])
 
 
 class Pipeline:
@@ -118,6 +126,9 @@ class Pipeline:
         config_path: str | Path | None = None,
         policy_path: str | Path | None = None,
         env: str | None = None,
+        config: dict[str, Any] | None = None,
+        baseline_key: Any | None = None,
+        verbose: bool = False,
     ) -> None:
         if isinstance(adapter, str):
             if adapter not in ADAPTERS:
@@ -125,13 +136,20 @@ class Pipeline:
             self.adapter: BaseAdapter = ADAPTERS[adapter]()
         else:
             self.adapter = adapter
-        self.config = load_config(config_path)
+        # A caller-supplied config dict wins over config_path (the
+        # gateway builds its merged config in memory).
+        self.config = config if config is not None else load_config(config_path)
         # Per-environment baselines (v0.3.0): an [environments.<env>]
         # config section overlays the top-level config for this run.
         if env:
             self.config = apply_environment(self.config, env)
         self.env = env
-        self.baseline = Baseline.load(baseline_path) if baseline_path else Baseline()
+        self.verbose = verbose
+        self.baseline = (
+            Baseline.load(baseline_path, key=baseline_key)
+            if baseline_path
+            else Baseline()
+        )
         self.policy = load_policy(policy_path)
         self.scorer = Scorer(
             self.baseline, threshold=float(self.config["engine"]["anomaly_threshold"])
@@ -190,6 +208,21 @@ class Pipeline:
                 (alert.session_id, alert.detector, alert.atlas_technique, alert.message), alert
             )
         alerts = list(unique.values())
+        # Known-safe suppression (v0.6.0): alerts the baseline marked
+        # as known-safe behavior leave the normal result and are kept
+        # in `suppressed_alerts` — unless this run is verbose, in
+        # which case they stay visible (flagged on the alert object).
+        suppressed_alerts: list[Alert] = []
+        if not self.verbose:
+            kept: list[Alert] = []
+            for alert in alerts:
+                if alert.baseline_suppressed:
+                    suppressed_alerts.append(alert)
+                else:
+                    kept.append(alert)
+            alerts = kept
+        else:
+            suppressed_alerts = [a for a in alerts if a.baseline_suppressed]
         # Baseline maturity: a baseline trained on very few events
         # cannot tell a genuinely new sequence from one it simply
         # never saw, so its alerts are low-confidence.
@@ -203,18 +236,28 @@ class Pipeline:
                 alert.confidence = "low"
         # Token budget guard (v0.4.0): one Critical alert per session
         # over budget, added before the gates so policy action and
-        # enforcement see it like any other alert.
-        max_tokens = budget_max_tokens(self.config)
+        # enforcement see it like any other alert. The budget is
+        # adaptive (v0.6.0) only when learning.adaptive_budget is on
+        # (the gateway enables it; plain `hunt` defaults it off, so
+        # the configured 100_000 default stands) — 1.5x the largest
+        # healthy session total in the baseline.
+        adaptive = bool(self.config.get("learning", {}).get("adaptive_budget", False))
+        max_tokens = effective_budget_max_tokens(self.config, self.baseline, adaptive=adaptive)
         if max_tokens > 0:
             alerts.extend(budget_alerts(events, max_tokens))
         alerts, gate_verdict = apply_gates(alerts, events, detectors_ran=detectors_ran)
         alerts = self._apply_policy(alerts)
-        clean = bool(gate_verdict.get("clean")) and not alerts
+        # Suppressed alerts never block a session and never make a
+        # run unclean — they are known-safe behavior, shown only in
+        # verbose output.
+        effective = [a for a in alerts if not a.baseline_suppressed]
+        clean = bool(gate_verdict.get("clean")) and not effective
         return PipelineResult(
             events=events,
             alerts=alerts,
             anomalies=anomalies,
             clean=clean,
             clean_reason=str(gate_verdict.get("reason", "")),
-            blocked_sessions=blocked_sessions(alerts, self.config),
+            blocked_sessions=blocked_sessions(effective, self.config),
+            suppressed_alerts=suppressed_alerts,
         )

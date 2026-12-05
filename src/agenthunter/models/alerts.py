@@ -34,6 +34,10 @@ class Alert(BaseModel):
     # the pipeline downgrades to "low" when the baseline was trained
     # on very few events (see MIN_MATURE_BASELINE_EVENTS).
     confidence: Confidence = "high"
+    # True when the baseline itself says this behavior is known safe
+    # (see engine.known_safe): the alert is kept for verbose/debug
+    # output but filtered out of normal results by the pipeline.
+    baseline_suppressed: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     action: Optional[str] = None
     notify: Optional[str] = None

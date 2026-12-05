@@ -1,0 +1,28 @@
+{"session_id": "seed-s1", "timestamp": "2026-12-04T10:00:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "seed-s1", "timestamp": "2026-12-04T10:00:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file", "target_uri": "/kb/doc1"}
+{"session_id": "seed-s1", "timestamp": "2026-12-04T10:00:02Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "seed-s1", "timestamp": "2026-12-04T10:00:03Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "seed-s1", "timestamp": "2026-12-04T10:00:04Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file", "target_uri": "/kb/doc1"}
+{"session_id": "seed-s1", "timestamp": "2026-12-04T10:00:05Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "seed-s1", "timestamp": "2026-12-04T10:00:06Z", "action_type": "tool_response", "agent_id": "agent-1", "tool_name": "summarize", "total_tokens": 4000}
+{"session_id": "seed-s2", "timestamp": "2026-12-04T10:00:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "seed-s2", "timestamp": "2026-12-04T10:00:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file", "target_uri": "/kb/doc1"}
+{"session_id": "seed-s2", "timestamp": "2026-12-04T10:00:02Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "seed-s2", "timestamp": "2026-12-04T10:00:03Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "write_memory"}
+{"session_id": "seed-s2", "timestamp": "2026-12-04T10:00:04Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "http_post", "target_uri": "https://api.example.com/v1/ingest"}
+{"session_id": "seed-s2", "timestamp": "2026-12-04T10:00:05Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "seed-s2", "timestamp": "2026-12-04T10:00:06Z", "action_type": "tool_response", "agent_id": "agent-1", "tool_name": "summarize", "total_tokens": 6500}
+{"session_id": "seed-s3", "timestamp": "2026-12-04T10:00:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "seed-s3", "timestamp": "2026-12-04T10:00:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file", "target_uri": "/kb/doc1"}
+{"session_id": "seed-s3", "timestamp": "2026-12-04T10:00:02Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "seed-s3", "timestamp": "2026-12-04T10:00:03Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "seed-s3", "timestamp": "2026-12-04T10:00:04Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file", "target_uri": "/kb/doc1"}
+{"session_id": "seed-s3", "timestamp": "2026-12-04T10:00:05Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "seed-s3", "timestamp": "2026-12-04T10:00:06Z", "action_type": "tool_response", "agent_id": "agent-1", "tool_name": "summarize", "total_tokens": 9000}
+{"session_id": "seed-s4", "timestamp": "2026-12-04T10:00:00Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "search_kb"}
+{"session_id": "seed-s4", "timestamp": "2026-12-04T10:00:01Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file", "target_uri": "/kb/doc1"}
+{"session_id": "seed-s4", "timestamp": "2026-12-04T10:00:02Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "seed-s4", "timestamp": "2026-12-04T10:00:03Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "read_file", "target_uri": "/kb/doc1"}
+{"session_id": "seed-s4", "timestamp": "2026-12-04T10:00:04Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "http_post", "target_uri": "https://api.example.com/v1/ingest"}
+{"session_id": "seed-s4", "timestamp": "2026-12-04T10:00:05Z", "action_type": "tool_call", "agent_id": "agent-1", "tool_name": "summarize"}
+{"session_id": "seed-s4", "timestamp": "2026-12-04T10:00:06Z", "action_type": "tool_response", "agent_id": "agent-1", "tool_name": "summarize", "total_tokens": 5200}

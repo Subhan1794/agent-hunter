@@ -14,7 +14,7 @@ This installs, in namespace `agent-hunter`:
 - Least-privilege RBAC: a ServiceAccount, a ClusterRole (read Scans/Policies and ConfigMaps; write back Scan status only), and its binding.
 - A single-replica Deployment running `python /app/k8s_operator/run_controller.py --resync-seconds 60`.
 
-The image is `agent-hunter:0.5.0` with `imagePullPolicy: IfNotPresent` — **it is not built or published** (no Docker in the dev sandbox). Replace it with your published image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.5.0`, before applying in a real cluster. The namespace comes from the `AGENT_HUNTER_NAMESPACE` env var (default `agent-hunter`).
+The image is `agent-hunter:0.6.0` with `imagePullPolicy: IfNotPresent` — **it is not built or published** (no Docker in the dev sandbox). Replace it with your published image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.6.0`, before applying in a real cluster. The namespace comes from the `AGENT_HUNTER_NAMESPACE` env var (default `agent-hunter`).
 
 To remove everything: `kubectl delete -k k8s_operator/deploy`.
 
@@ -177,7 +177,7 @@ Exit code is 0 only if every step passes.
 | Proved by the smoke test | Needs a live cluster (unproven) |
 |---|---|
 | All operator YAMLs parse and carry the expected kinds | `kubectl apply -k k8s_operator/deploy` succeeds against a real API server |
-| The controller imports cleanly | The image builds and runs in a Pod (`agent-hunter:0.5.0` is not built or published) |
+| The controller imports cleanly | The image builds and runs in a Pod (`agent-hunter:0.6.0` is not built or published) |
 | Scan reconciliation end to end: list → run Pipeline → write status | Real watch streams, resync, and cron re-runs over time |
 | Policy overlay: enforcement blocks (`blockedSessions: ["evil"]` under the strict policy) | Webhook/SMTP delivery from inside a cluster (the seeded smoke-test policy carries no notifiers) |
 | Cron parsing and due-checks | Nothing else — the cron matcher is pure stdlib and unit-tested |
@@ -203,4 +203,4 @@ There is no name-collision workaround left in the code.
 - **Scan `Failed` with a ConfigMap error in `status.message`.** The referenced ConfigMap must be in the same namespace as the Scan, with the trace under key `trace.jsonl` (baseline under `baseline.json`, config under `config.yaml`).
 - **Alerts fire but confidence is `low`.** No baseline was supplied (`spec.baselineConfigMap` unset) — the run used an empty baseline. Train one with `agent-hunter baseline train` and put it in a ConfigMap.
 - **Policy has no effect.** A Policy does nothing on its own — a Scan must reference it via `spec.policyRef`, and the Policy must be in the same namespace as the Scan. Enforcement also needs `enforcement.enabled: true` (default off).
-- **Two replicas race on status updates.** The Deployment is single-replica on purpose — there is no leader election in v0.5.0. Run exactly one.
+- **Two replicas race on status updates.** The Deployment is single-replica on purpose — there is no leader election in v0.6.0. Run exactly one.

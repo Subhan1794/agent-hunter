@@ -21,6 +21,7 @@ from agenthunter.detectors.taxonomy import (
     classify_tool,
 )
 from agenthunter.engine.baseline import Baseline
+from agenthunter.engine.known_safe import is_known_safe_sequence
 from agenthunter.engine.mapper import map_sequence
 from agenthunter.models.alerts import Alert
 from agenthunter.models.events import AgentEvent
@@ -152,21 +153,26 @@ class ToolMisuseDetector(BaseDetector):
                 if key in seen_keys:
                     continue
                 seen_keys.add(key)
-                alerts.append(
-                    self._alert(
-                        session_id=session_id,
-                        score=4.5,
-                        evidence=[event, later],
-                        message=(
-                            f"Tool Misuse & Exfiltration detected in session "
-                            f"{session_id}: {event.tool_name} → {later.tool_name} "
-                            f"to {later.target_uri}"
-                        ),
-                        severity=severity,
-                        atlas=atlas,
-                        asi=asi,
-                    )
+                # Known-safe: healthy traffic does this read→send pair
+                # often (baseline 2-gram count >= 5), so the pair rule
+                # does not fire on it — the alert is marked suppressed
+                # (visible in verbose output, hidden in normal output).
+                suppressed = is_known_safe_sequence(baseline, seq)
+                alert = self._alert(
+                    session_id=session_id,
+                    score=4.5,
+                    evidence=[event, later],
+                    message=(
+                        f"Tool Misuse & Exfiltration detected in session "
+                        f"{session_id}: {event.tool_name} → {later.tool_name} "
+                        f"to {later.target_uri}"
+                    ),
+                    severity=severity,
+                    atlas=atlas,
+                    asi=asi,
                 )
+                alert.baseline_suppressed = suppressed
+                alerts.append(alert)
 
         # (c) Unseen 2-grams (v0.2.0). A two-step sequence the baseline
         # never saw is worth a Medium alert — the 3-gram rule cannot
@@ -219,6 +225,44 @@ class ToolMisuseDetector(BaseDetector):
                             asi=asi,
                         )
                     )
+
+        # (d) Known-safe sequences (v0.6.0): a 3-gram the baseline
+        # has seen often (>= 5) is known-safe behavior — the rule
+        # does NOT fire on it as an attack. The detector still
+        # records it, marked suppressed, so verbose output shows
+        # the mind actively filtering instead of the sequence
+        # silently vanishing. Suppressed alerts never make a run
+        # unclean and never block (the pipeline partitions them
+        # out of the normal result).
+        if baseline is not None:
+            for session_id, session_events in by_session.items():
+                calls = [e for e in session_events if e.action_type == "tool_call" and e.tool_name]
+                tools = [str(e.tool_name) for e in calls]
+                seen_grams: set[tuple[str, str, str]] = set()
+                for i in range(len(tools) - 2):
+                    gram = (tools[i], tools[i + 1], tools[i + 2])
+                    if gram in seen_grams:
+                        continue
+                    seen_grams.add(gram)
+                    if not is_known_safe_sequence(baseline, gram):
+                        continue
+                    count = baseline.tool_seq_counts.get(gram, 0)
+                    atlas, asi, _ = map_sequence(gram)
+                    alert = self._alert(
+                        session_id=session_id,
+                        score=1.0,
+                        evidence=[calls[i], calls[i + 1], calls[i + 2]],
+                        message=(
+                            f"Known-safe tool sequence {' → '.join(gram)} in "
+                            f"session {session_id} (seen {count} times in "
+                            f"healthy traffic) — suppressed by baseline"
+                        ),
+                        severity="low",
+                        atlas=atlas,
+                        asi=asi,
+                    )
+                    alert.baseline_suppressed = True
+                    alerts.append(alert)
         return alerts
 
 

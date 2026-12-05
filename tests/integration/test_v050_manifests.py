@@ -193,7 +193,7 @@ def test_deployment_references_v050_image() -> None:
     containers = template["containers"]
     assert len(containers) == 1
     assert containers[0]["name"] == "controller"
-    assert containers[0]["image"] == "agent-hunter:0.5.0"
+    assert containers[0]["image"] == "agent-hunter:0.6.0"
     env = {item["name"]: item["value"] for item in containers[0]["env"]}
     assert env["AGENT_HUNTER_NAMESPACE"] == "agent-hunter"
 

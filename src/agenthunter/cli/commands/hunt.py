@@ -49,6 +49,12 @@ def run(
         "--notify",
         help="Send Critical/High alerts to configured notifiers (webhook URLs from config or env)",
     ),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose",
+        "-v",
+        help="Show baseline-suppressed alerts (known-safe behavior the baseline filtered out)",
+    ),
 ) -> None:
     """Run detection against a telemetry file.
 
@@ -83,6 +89,7 @@ def run(
         config_path=config,
         policy_path=policy,
         env=env,
+        verbose=verbose,
     )
     # --budget overrides the config value for this run (0 disables).
     if budget is not None:
@@ -150,6 +157,13 @@ def run(
                 + ", ".join(f"{channel}={'ok' if ok else 'failed'}" for channel, ok in sent.items())
                 + "[/green]"
             )
+    if result.suppressed_alerts and output == "rich":
+        console.print(
+            f"[dim]{len(result.suppressed_alerts)} alert(s) suppressed by the baseline "
+            "as known-safe behavior (see --verbose).[/dim]"
+        )
     threshold = SEVERITY_RANK[fail_on.lower()]
-    if any(SEVERITY_RANK[a.severity] >= threshold for a in result.alerts):
+    # Suppressed alerts never fail the run — they are known-safe.
+    effective = [a for a in result.alerts if not a.baseline_suppressed]
+    if any(SEVERITY_RANK[a.severity] >= threshold for a in effective):
         raise typer.Exit(code=1)

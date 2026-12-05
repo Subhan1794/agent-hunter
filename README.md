@@ -9,8 +9,46 @@
 
 ---
 
+## 30-Second Start
+
+One integration, then every request flows through Agent Hunter — ChatGPT, Gemini, Grok, Claude, Kimi, DeepSeek, and 9 more providers, or a local Ollama model. Prefer a UI? Open the [Control Panel](#control-panel) instead — same setup, one click per provider.
+
+```bash
+git clone https://github.com/Subhan1794/agent-hunter.git
+cd agent-hunter
+pip install -e ".[dev]"
+agent-hunter setup          # asks for your provider key (hidden input) and writes config.yaml
+agent-hunter gateway        # local gateway on http://127.0.0.1:8787
+```
+
+Then point your app at the gateway — `setup` prints the exact one-liner for your framework:
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://127.0.0.1:8787/v1", api_key="not-needed")
+```
+
+That is the whole integration. Your app talks to the gateway exactly as it talked to the provider; the gateway forwards each request upstream, logs the session as JSONL, and runs the live Pipeline on it. The key never appears on any command line — `setup` stores it in `~/.config/agent-hunter/credentials.json` (mode 0600) after validating it with a cheap `GET /v1/models` call, or reads it from the provider's environment variable if one is set (the env var always wins). `agent-hunter setup --remove-provider openai` deletes a stored key; listing shows only the last 4 characters.
+
+Prefer a graphical UI over the CLI? The control panel is the same setup behind a login — see [Control Panel](#control-panel) below.
+
+## Control Panel
+
+A local web UI for the whole system — no CLI needed after install:
+
+```bash
+agent-hunter panel        # serves on http://127.0.0.1:8081
+```
+
+First run asks you to create a login (username + password). After that: **Providers** page, click a provider card, paste the key, and it connects — one click each for 15 providers (OpenAI/ChatGPT, Gemini, Grok, Claude, Kimi, DeepSeek, OpenRouter, Ollama, Mistral, Perplexity, Cohere, Together, Fireworks, Groq, Azure OpenAI). **Overview** shows gateway status, sessions, and alerts; **Alerts**, **Sessions**, and **Learning** pages show what the detectors found and what the mind has learned; **Settings** holds the auto-notify toggle and a Test button. Stored keys are Fernet-encrypted with a key derived from your login password (PBKDF2) — lose the password and the encrypted store cannot be recovered (`setup --reset-login` destroys it). Full reference: [docs/panel.md](docs/panel.md).
+
 ## Contents
 
+- [30-Second Start](#30-second-start)
+- [Control Panel](#control-panel)
+- [What's New in v0.6.0](#whats-new-in-v060)
+- [Providers](#providers)
+- [How the Mind Works](#how-the-mind-works)
 - [The Problem](#the-problem)
 - [Demo](#-demo)
 - [What's New in v0.5.0](#whats-new-in-v050)
@@ -86,17 +124,64 @@ Output — a **CRITICAL** alert for an unseen tool sequence (`read_file → http
 
 ---
 
+## What's New in v0.6.0
+
+v0.6.0 is the **one-click cloud gateway** release: a new person can use Agent Hunter in 30 seconds, with any major provider, from one integration — and the tool keeps teaching itself from the traffic it sees.
+
+- **One-click cloud gateway (`agent-hunter gateway`).** A stdlib-only local HTTP gateway on `127.0.0.1:8787`, OpenAI-compatible `POST /v1/chat/completions` (streaming and non-streaming) plus `GET /healthz`. Provider presets for 15 providers — OpenAI, Gemini, Grok, Claude (key stored + validated; forwarding is OpenAI-compatible only, so Claude traffic goes via the LiteLLM callback adapter), Kimi, DeepSeek, OpenRouter, Ollama, Mistral, Perplexity, Cohere, Together, Fireworks, Groq, and Azure OpenAI. Point any OpenAI-compatible client at it and every request is forwarded upstream, logged as JSONL, and scored live by the Pipeline. See [docs/gateway.md](docs/gateway.md).
+- **Control panel (`agent-hunter panel`).** A local web UI on `127.0.0.1:8081` behind a username+password login (salted scrypt hash). One-click connect for all 15 providers, overview/alerts/sessions/learning/settings pages, auto-notify toggle + test button reusing the existing notifiers, and Fernet encryption of all stored secrets (key derived from the login password via PBKDF2). Lose the password and the encrypted store is unrecoverable — `setup --reset-login` destroys it. See [Control Panel](#control-panel) and [docs/panel.md](docs/panel.md).
+- **Setup wizard (`agent-hunter setup`).** Interactive setup (or `--yes` for scripts): picks a provider, asks for the key with hidden input (or reads the provider env var if set), validates it with a cheap `GET /v1/models` call, stores it in `~/.config/agent-hunter/credentials.json` (0600, one entry per provider), writes the provider preset into `config.yaml`, and prints the exact one-line integration for your framework. The key never goes into `config.yaml`, the repo, traces, or logs.
+- **Auto self-training.** Sessions that raise no alert are learned into the baseline automatically — the mind improves from your own traffic without a manual retrain. Alert sessions are never learned. See [How the Mind Works](#how-the-mind-works) and [docs/self-learning.md](docs/self-learning.md).
+- **Self-filtering.** Sequences seen often enough in clean traffic stop alerting, and the token budget adapts to your healthy traffic (1.5x the highest healthy session total) instead of a fixed number.
+- **`agent-hunter learn`.** `learn --status` shows what the mind has learned; `learn --reset` clears it.
+
+**Honest limits:** the gateway is localhost-only by default and has no auth on its port — that is why it binds `127.0.0.1`. It only sees traffic the agent sends through it; direct SDK calls that bypass the gateway's `base_url` are invisible. A stored key on disk is only as safe as the machine — the credentials file is mode 0600 but not encrypted (OS-keyring support is a future improvement). Live provider testing was not done in the sandbox — there were no keys and no provider network there — so each provider needs a real key on a real machine to verify end to end.
+
+## Providers
+
+| Provider | Base URL | Key (env var) | Gateway? | Notes |
+|---|---|---|---|---|
+| OpenAI / ChatGPT | `https://api.openai.com/v1` | `OPENAI_API_KEY` | Yes | The reference OpenAI-compatible API. |
+| Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | `GEMINI_API_KEY` | Yes | Google's OpenAI-compatible endpoint. |
+| Grok (xAI) | `https://api.x.ai/v1` | `XAI_API_KEY` | Yes | |
+| Claude (Anthropic) | `https://api.anthropic.com/v1` | `ANTHROPIC_API_KEY` | No — LiteLLM adapter | Key is stored and validated; forwarding is OpenAI-compatible only, so Claude traffic goes through the LiteLLM callback adapter, not the gateway. |
+| Kimi (Moonshot) | `https://api.moonshot.ai/v1` | `MOONSHOT_API_KEY` | Yes | |
+| DeepSeek | `https://api.deepseek.com/v1` | `DEEPSEEK_API_KEY` | Yes | |
+| OpenRouter | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | Yes | One key, many models. |
+| Ollama (local) | `http://localhost:11434/v1` | — (no key) | Yes | Runs on your own machine; nothing leaves it. |
+| Mistral | `https://api.mistral.ai/v1` | `MISTRAL_API_KEY` | Yes | |
+| Perplexity | `https://api.perplexity.ai` | `PERPLEXITY_API_KEY` | Yes | |
+| Cohere | `https://api.cohere.com/compatibility/v1` | `COHERE_API_KEY` | Yes | Uses Cohere's OpenAI-compatibility endpoint. |
+| Together | `https://api.together.xyz/v1` | `TOGETHER_API_KEY` | Yes | |
+| Fireworks | `https://api.fireworks.ai/inference/v1` | `FIREWORKS_API_KEY` | Yes | |
+| Groq | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | Yes | |
+| Azure OpenAI | your endpoint (`https://<resource>.openai.azure.com`) | `AZURE_OPENAI_API_KEY` | Yes | Needs the endpoint URL as well as the key — `setup` and the panel ask for both, plus API version and deployment name. |
+
+Anthropic's native API is not OpenAI-compatible, so Claude does not go through the gateway — use the LiteLLM callback adapter instead (see [Adapters](#adapters)). Keys are never typed into a gateway command: `agent-hunter setup` stores them (see [30-Second Start](#30-second-start)), and an environment variable, when set, always wins over a stored key. Prefer clicking to typing: the [Control Panel](#control-panel) connects all 15 providers with one click each, and encrypts the stored keys.
+
+## How the Mind Works
+
+The gateway does not just watch — it learns. Every session that finishes with **no alert** is folded into the baseline automatically; a session that raised any alert is never learned. That is the whole rule, and it is what keeps a poisoned session from teaching the mind that an attack is normal.
+
+- **What is learned:** tool sequences (2-grams and 3-grams) from clean sessions, per-session token totals, and destination domains that only ever appeared in clean traffic.
+- **What is never learned:** any session with an alert, any credential (keys never enter traces — `Authorization` is stripped before logging), and anything from a blocked session.
+- **Self-filtering:** a sequence seen in at least 5 clean sessions stops raising an unseen-sequence alert, and the token budget becomes adaptive — 1.5x the highest healthy session total — instead of the fixed 100,000 default.
+- **Safety:** learning writes are atomic (temp file + rename) with a backup of the previous baseline kept, and the learned state is capped so it cannot grow without bound.
+- **Inspect and reset:** `agent-hunter learn --status` shows sessions learned, sequences known, the current adaptive budget, and the last learn time; `agent-hunter learn --reset` clears the learned state.
+
+Full design, thresholds, and file formats: [docs/self-learning.md](docs/self-learning.md). Two honest limits: a fresh baseline knows nothing, so the first sessions alert more (cold start); and "self-upgrade" means the detection mind improves — the program never rewrites its own code.
+
 ## What's New in v0.5.0
 
 v0.5.0 adds the **Kubernetes operator** — the last item from the v0.4.0 "whole bug project" list. Agent Hunter now runs inside a cluster as a real controller: you declare a hunt as a custom resource, and the operator runs the same detection Pipeline as the CLI and writes the outcome back to the resource's status. No detection logic is duplicated — the controller stages the trace, baseline, and config into temp files and hands them to `Pipeline` exactly as `agent-hunter hunt` does.
 
 - **Custom resources (v1alpha1, `agenthunter.io`).** `AgentHunterScan` — one hunt run over a trace from a ConfigMap (`trace.jsonl`) or inline, with an optional baseline, config, and policy reference, plus `failOn` and a cron `schedule`. `AgentHunterPolicy` — reusable enforcement / budget / notifier settings a Scan references by name (see [Kubernetes Operator](#kubernetes-operator)).
 - **Stdlib-only controller.** The controller talks to the Kubernetes API with `urllib` — no kubernetes client dependency. It runs `--once` (process every due Scan and exit, used by the smoke test) or in watch mode (list → watch → re-list on a resync interval, default 60s). API errors never crash the loop.
-- **RBAC, Deployment, Dockerfile.** Least-privilege RBAC, single-replica Deployment (`agent-hunter:0.5.0`), `python:3.12-slim` image. Install with `kubectl apply -k k8s_operator/deploy` (see [docs/operator.md](docs/operator.md)).
+- **RBAC, Deployment, Dockerfile.** Least-privilege RBAC, single-replica Deployment (`agent-hunter:0.6.0`), `python:3.12-slim` image. Install with `kubectl apply -k k8s_operator/deploy` (see [docs/operator.md](docs/operator.md)).
 - **Operator smoke test.** `scripts/operator-smoke.sh` proves the operator against a mock API server — no live cluster, no Docker: `demo-scan` Failed with alerts, `healthy-scan` Succeeded with 0 alerts, `policy-scan` Failed with alerts and blocked session `evil`.
 - **Repo cleanup.** The legacy `src/agent_hunter/` package directory (kept alongside the renamed `src/agenthunter/` since v0.1.0) is deleted from the repo. No behavior changes — the installed package has been `agenthunter` since the rename.
 
-**Honest limits:** the operator image is not built or published (no Docker in the sandbox — the Deployment still references the local image name `agent-hunter:0.5.0`); single replica, no leader election; end-to-end behavior is unproven on a live cluster — the smoke test proves the logic against the mock API server only.
+**Honest limits:** the operator image is not built or published (no Docker in the sandbox — the Deployment still references the local image name `agent-hunter:0.6.0`); single replica, no leader election; end-to-end behavior is unproven on a live cluster — the smoke test proves the logic against the mock API server only.
 
 ---
 
@@ -278,7 +363,7 @@ Agent Hunter runs inside a cluster as a real controller — not just a Deploymen
 kubectl apply -k k8s_operator/deploy
 ```
 
-This installs the `AgentHunterScan` and `AgentHunterPolicy` CRDs (v1alpha1, group `agenthunter.io`), least-privilege RBAC, and a single-replica Deployment (`agent-hunter:0.5.0`) in namespace `agent-hunter`.
+This installs the `AgentHunterScan` and `AgentHunterPolicy` CRDs (v1alpha1, group `agenthunter.io`), least-privilege RBAC, and a single-replica Deployment (`agent-hunter:0.6.0`) in namespace `agent-hunter`.
 
 **A scan** — a hunt over a trace stored in a ConfigMap:
 
@@ -329,7 +414,7 @@ python k8s_operator/run_controller.py --once --api-server http://127.0.0.1:18080
 
 The controller is stdlib-only (`urllib` for the Kubernetes API — no kubernetes client dependency). In-cluster it uses the ServiceAccount token; locally it reads `--kubeconfig` (default `~/.kube/config`). `--once` processes every due Scan once and exits; the default mode lists, watches, and re-lists on a resync interval (default 60s) so cron schedules are honoured. A Scan is re-processed when its `metadata.generation` differs from `status.observedGeneration`, when it has never run, or when its cron fired since `status.lastRun`.
 
-**Honest limits:** the operator image is **not built or published** — no Docker in the dev sandbox, and the Deployment still references the local image name `agent-hunter:0.5.0` (replace it with your published image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.5.0`). **Single replica, no leader election** — a second replica would race on status updates, so run exactly one. **End-to-end behavior is unproven on a live cluster** — the smoke test proves the logic against the mock API server only; the CRDs, RBAC, and manifests are validated YAML, not cluster-applied. The operator package is named `k8s_operator` on purpose — `operator` is a Python stdlib module and a package with that name broke CI collection (see [docs/operator.md](docs/operator.md#why-k8s_operator-not-operator)).
+**Honest limits:** the operator image is **not built or published** — no Docker in the dev sandbox, and the Deployment still references the local image name `agent-hunter:0.6.0` (replace it with your published image, e.g. `ghcr.io/subhan1794/agent-hunter-operator:0.6.0`). **Single replica, no leader election** — a second replica would race on status updates, so run exactly one. **End-to-end behavior is unproven on a live cluster** — the smoke test proves the logic against the mock API server only; the CRDs, RBAC, and manifests are validated YAML, not cluster-applied. The operator package is named `k8s_operator` on purpose — `operator` is a Python stdlib module and a package with that name broke CI collection (see [docs/operator.md](docs/operator.md#why-k8s_operator-not-operator)).
 
 ---
 
@@ -417,6 +502,9 @@ agent-hunter baseline train -i new-healthy.jsonl -a jsonl --update model.json -o
 
 | Command | What it does |
 |---|---|
+| `agent-hunter gateway` | One-click cloud gateway — OpenAI-compatible local HTTP gateway with live detection |
+| `agent-hunter setup` | Setup wizard — provider + key + config.yaml (interactive or `--yes`) |
+| `agent-hunter learn` | Self-learning — `--status` shows what the mind learned, `--reset` clears it |
 | `agent-hunter hunt` | Run detection against a telemetry file |
 | `agent-hunter tui` | Interactive terminal UI for exploring alerts (reads a JSON report) |
 | `agent-hunter baseline train` | Train a baseline from healthy telemetry (`--update` merges into an existing baseline) |
@@ -525,6 +613,9 @@ See [Comparison with alternatives](docs/COMPARISON.md) for a detailed side-by-si
 ## Documentation
 
 - [Tutorial: Catching an Agent Goal Hijack](docs/tutorials/detecting-goal-hijack.md)
+- [Gateway guide](docs/gateway.md) — the one-click cloud gateway: endpoints, providers, keys, troubleshooting
+- [Control panel guide](docs/panel.md) — the graphical front door: login, one-click providers, encryption, notifications
+- [Self-learning guide](docs/self-learning.md) — how the mind trains itself, what it never learns, limits
 - [Kubernetes operator guide](docs/operator.md) — CRDs, install, policies, troubleshooting
 - [Enforcement admin guide](docs/enforcement.md) — how to enable live blocking safely
 - [Notifiers setup](docs/notifiers.md) — Slack, Discord, and SMTP email alerts

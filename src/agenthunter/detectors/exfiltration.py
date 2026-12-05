@@ -39,6 +39,7 @@ from agenthunter.detectors.taxonomy import (
 )
 from agenthunter.detectors.tool_misuse import EXTERNAL_POST_TOOLS, _is_external
 from agenthunter.engine.baseline import Baseline
+from agenthunter.engine.known_safe import is_known_domain, is_known_safe_sequence
 from agenthunter.models.alerts import Alert
 from agenthunter.models.events import AgentEvent
 
@@ -186,18 +187,21 @@ class ExfiltrationDetector(BaseDetector):
                 # tool_misuse's direct pair rule already fires for this.
                 continue
             covered_sends.add(id(send_event))
-            alerts.append(
-                self._alert(
-                    session_id=session_id,
-                    score=4.0,
-                    evidence=[read_event, send_event],
-                    message=(
-                        f"Exfiltration suspected in session {session_id}: "
-                        f"{read_event.tool_name} → {send_event.tool_name} "
-                        f"(read-like tool followed by send-like tool)"
-                    ),
-                )
+            # Known-safe: healthy traffic does this read→send pair
+            # often, so the rule does not fire on it — the alert is
+            # marked suppressed (verbose only), not dropped silently.
+            alert = self._alert(
+                session_id=session_id,
+                score=4.0,
+                evidence=[read_event, send_event],
+                message=(
+                    f"Exfiltration suspected in session {session_id}: "
+                    f"{read_event.tool_name} → {send_event.tool_name} "
+                    f"(read-like tool followed by send-like tool)"
+                ),
             )
+            alert.baseline_suppressed = is_known_safe_sequence(baseline, pair)
+            alerts.append(alert)
         # Payload + unknown-domain check (v0.3.0): a SEND-like event
         # whose payload exceeds max_payload_bytes AND whose
         # destination domain is not allowlisted fires on its own —
@@ -217,16 +221,19 @@ class ExfiltrationDetector(BaseDetector):
                 host = _destination_host(event)
                 if host is None or _is_known_domain(host, self._known_domains):
                     continue
-                alerts.append(
-                    self._alert(
-                        session_id=session_id,
-                        score=4.0,
-                        evidence=[event],
-                        message=(
-                            f"Exfiltration suspected in session {session_id}: "
-                            f"{event.tool_name} sent {size} bytes to unknown "
-                            f"domain {host} (limit {self._max_payload_bytes} bytes)"
-                        ),
-                    )
+                # Known domain: healthy traffic talks to this host, so
+                # it is not an "unknown domain" — the alert is marked
+                # suppressed (verbose only), not dropped silently.
+                alert = self._alert(
+                    session_id=session_id,
+                    score=4.0,
+                    evidence=[event],
+                    message=(
+                        f"Exfiltration suspected in session {session_id}: "
+                        f"{event.tool_name} sent {size} bytes to unknown "
+                        f"domain {host} (limit {self._max_payload_bytes} bytes)"
+                    ),
                 )
+                alert.baseline_suppressed = is_known_domain(baseline, host)
+                alerts.append(alert)
         return alerts

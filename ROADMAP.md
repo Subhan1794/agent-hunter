@@ -32,7 +32,7 @@
 - Tutorial (goal-hijack deep-dive), community page, Show and Tell,
   three `good first issue` issues.
 
-## v0.4.0 — current release
+## v0.4.0
 
 The complete agent-security platform release — the "whole bug project".
 Detection was only half the job; this release adds enforcement, budgets,
@@ -48,7 +48,7 @@ items are implemented and wired into the CLI:
 - Eval benchmark (`agent-hunter eval` with labeled traces under
   `examples/eval/`).
 
-## v0.5.0 — current release
+## v0.5.0
 
 The Kubernetes operator — the last item from the v0.4.0 "whole bug project" list. Agent Hunter now runs inside a cluster as a real controller:
 
@@ -60,8 +60,21 @@ The Kubernetes operator — the last item from the v0.4.0 "whole bug project" li
 
 Honest limits, unchanged from the release notes: the image is not built or published (no Docker in the sandbox); single replica, no leader election; end-to-end behavior unproven on a live cluster.
 
+## v0.6.0 — current release
+
+The one-click cloud gateway — a new person can use Agent Hunter in 30 seconds, with any major provider, from one integration, and the tool keeps teaching itself from the traffic it sees:
+
+- One-click cloud gateway (`agent-hunter gateway`): stdlib-only local HTTP gateway on `127.0.0.1:8787`, OpenAI-compatible `POST /v1/chat/completions` (streaming + non-streaming), provider presets for OpenAI, Gemini, Grok, DeepSeek, OpenRouter, and local Ollama; sessions logged as JSONL with live Pipeline detection.
+- Setup wizard (`agent-hunter setup`): provider + key (hidden input or env var, validated with `GET /v1/models`) stored in `~/.config/agent-hunter/credentials.json` (0600), preset written to `config.yaml`, one-line integration printed per framework.
+- Auto self-training: clean sessions learned into the baseline automatically; alert sessions never learned; atomic writes with backup.
+- Self-filtering: sequences seen in ≥5 clean sessions stop alerting; token budget adapts to 1.5x the highest healthy session total.
+- `agent-hunter learn --status` / `--reset`.
+
+Honest limits: the gateway is localhost-only by default with no auth on its port; it only sees traffic sent through it. A stored key on disk is only as safe as the machine (0600 file, not encrypted — OS-keyring support is a future improvement). Live provider verification was not done in the sandbox (no keys, no provider network).
+
 ## Known unproven (not code gaps — proof gaps)
 
+- **Live provider verification.** ChatGPT / Gemini / Grok with a real key — the sandbox had no keys and no provider network, so end-to-end verification of each provider preset is an open item for the user's machine.
 - **Docker live-build.** The operator image and the main Dockerfile have never been built live — no Docker in the dev sandbox. `scripts/docker-smoke.sh` and `scripts/operator-smoke.sh` exist; the former is untested live.
 - **Integrations live-runs.** The Splunk / Elastic / Grafana / K8s integration configs are syntactically validated only — never run against live instances.
 

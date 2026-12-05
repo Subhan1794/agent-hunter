@@ -27,9 +27,10 @@ SEVERITY_STYLE = {
 
 def alert_summary_line(alert: Alert) -> str:
     """One-line human summary of an alert."""
+    suppressed = " (baseline-suppressed: known-safe behavior)" if alert.baseline_suppressed else ""
     return (
         f"[{alert.severity.upper()}] {alert.owasp_asi} / {alert.atlas_technique} — "
-        f"{alert.message}"
+        f"{alert.message}{suppressed}"
     )
 
 
