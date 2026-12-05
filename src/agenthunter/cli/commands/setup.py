@@ -85,7 +85,8 @@ _INTEGRATION_LINES = {
         'Generic HTTP:  curl http://127.0.0.1:{port}/v1/chat/completions '
         '-H "Content-Type: application/json" '
         '-H "Authorization: Bearer not-needed" '
-        "-d '{\"model\": \"<model>\", \"messages\": [{\"role\": \"user\", \"content\": \"hello\"}]}'"
+        "-d '{\"model\": \"<model>\", "
+        "\"messages\": [{\"role\": \"user\", \"content\": \"hello\"}]}'"
     ),
 }
 
@@ -202,7 +203,9 @@ def _create_panel_login(fernet: Any | None, *, yes: bool) -> Any | None:
                             "they stay 0600 plaintext)"
                         )
                 return new_fernet
-        typer.echo("  (non-interactive run — no panel login created; `agent-hunter panel` will ask)")
+        typer.echo(
+            "  (non-interactive run — no panel login created; `agent-hunter panel` will ask)"
+        )
         return fernet
     if not _ask_yes_no("Create a panel login (username + password) now?", True):
         typer.echo("  (no panel login created — `agent-hunter panel` will ask on first run)")
@@ -436,13 +439,21 @@ def setup(
 
     typer.echo()
     typer.echo("Done — 3 steps to use it:")
-    typer.echo(f"  1. Key: {'stored encrypted for ' + preset.label if key else 'NOT stored — set ' + (preset.env_vars[0] if preset.env_vars else 'the provider env var') + ' or re-run setup'}")
+    key_status = (
+        "stored encrypted for " + preset.label
+        if key
+        else "NOT stored — set "
+        + (preset.env_vars[0] if preset.env_vars else "the provider env var")
+        + " or re-run setup"
+    )
+    typer.echo(f"  1. Key: {key_status}")
     typer.echo(f"  2. Start:  agent-hunter gateway --provider {provider} --port {chosen_port}")
     typer.echo(
         "  3. Test:   curl "
         f"http://127.0.0.1:{chosen_port}/v1/chat/completions "
         '-H "Content-Type: application/json" '
-        "-d '{\"model\": \"<model>\", \"messages\": [{\"role\": \"user\", \"content\": \"hello\"}]}'"
+        "-d '{\"model\": \"<model>\", "
+        "\"messages\": [{\"role\": \"user\", \"content\": \"hello\"}]}'"
     )
     typer.echo()
     typer.echo("One-line integration for your framework:")

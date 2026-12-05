@@ -366,7 +366,9 @@ class _GatewayHandler(BaseHTTPRequestHandler):
         except urllib.error.HTTPError as exc:
             self._send_json(
                 exc.code,
-                json.dumps({"error": {"message": str(exc), "type": "agent_hunter_upstream_error"}}).encode("utf-8"),
+                json.dumps(
+                    {"error": {"message": str(exc), "type": "agent_hunter_upstream_error"}}
+                ).encode("utf-8"),
             )
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             self._send_json(

@@ -364,10 +364,26 @@ class _PanelHandler(BaseHTTPRequestHandler):
         password = str(data.get("password", ""))
         if self.runtime.auth_record is None and action == "create":
             if len(password) < 8 or password != str(data.get("password2", "")):
-                self._send_html(400, _page("Create login", "<p class='msg bad'>Password must be at least 8 characters and match twice.</p>", ""))
+                self._send_html(
+                    400,
+                    _page(
+                        "Create login",
+                        "<p class='msg bad'>Password must be at least 8 characters "
+                        "and match twice.</p>",
+                        "",
+                    ),
+                )
                 return
             if not CRYPTO_AVAILABLE:
-                self._send_html(400, _page("Create login", "<p class='msg bad'>The 'cryptography' package is required — install it first.</p>", ""))
+                self._send_html(
+                    400,
+                    _page(
+                        "Create login",
+                        "<p class='msg bad'>The 'cryptography' package is required — "
+                        "install it first.</p>",
+                        "",
+                    ),
+                )
                 return
             record = create_auth_record(username or "admin", password)
             save_auth_record(record)
@@ -379,18 +395,31 @@ class _PanelHandler(BaseHTTPRequestHandler):
             except OSError:
                 pass
             token = self.runtime.sessions.create(record["username"])
-            self._redirect("/", cookie=f"session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200")
+            self._redirect(
+                "/",
+                cookie=f"session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200",
+            )
             return
         existing = self.runtime.auth_record
         if existing is None or not username or not verify_password(password, existing):
             # Generic error — never says whether the username or the
             # password was wrong (no user enumeration).
-            self._send_html(401, _page("Login", "<p class='msg bad'>Invalid username or password.</p>", ""))
+            self._send_html(
+                401,
+                _page(
+                    "Login",
+                    "<p class='msg bad'>Invalid username or password.</p>",
+                    "",
+                ),
+            )
             return
         token = self.runtime.sessions.create(str(existing["username"]))
         if self.runtime.fernet is None:
             self.runtime.fernet = unlock_data_key(password, existing)
-        self._redirect("/", cookie=f"session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200")
+        self._redirect(
+            "/",
+            cookie=f"session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200",
+        )
 
     # -- pages ---------------------------------------------------------------
     def _get_overview(self, user: str) -> None:
@@ -412,7 +441,10 @@ class _PanelHandler(BaseHTTPRequestHandler):
         if stats is None:
             learning_line = "no baseline yet — run agent-hunter setup to seed one"
         elif stats.get("locked"):
-            learning_line = "baseline is encrypted and locked — log in with the panel password at startup to unlock"
+            learning_line = (
+                "baseline is encrypted and locked — log in with the panel "
+                "password at startup to unlock"
+            )
         else:
             learning_line = (
                 f"{stats['sessions']} sessions learned · {stats['events']} events · "
@@ -435,7 +467,8 @@ class _PanelHandler(BaseHTTPRequestHandler):
                 else "<p>No alerts yet.</p>"
             )
             + "</div>"
-            f"<div class='card'><h2>Sessions</h2><p>{len(traces)} session trace(s) recorded.</p></div>"
+            f"<div class='card'><h2>Sessions</h2><p>{len(traces)} session trace(s) "
+            "recorded.</p></div>"
         )
         self._send_html(200, _page("Overview", body, user))
 
@@ -487,8 +520,11 @@ document.querySelectorAll('form.connect').forEach(f=>{
   f.addEventListener('submit',async e=>{
     e.preventDefault();
     const fd=new FormData(f);
-    const body={provider:f.dataset.provider,key:fd.get('key'),endpoint:fd.get('endpoint')||'',deployment:fd.get('deployment')||''};
-    const r=await fetch('/api/providers/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const body={provider:f.dataset.provider,key:fd.get('key'),
+      endpoint:fd.get('endpoint')||'',deployment:fd.get('deployment')||''};
+    const r=await fetch('/api/providers/connect',
+      {method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)});
     const j=await r.json();
     f.querySelector('.st').textContent=j.ok?'Connected.':('Failed: '+(j.error||'unknown'));
     if(j.ok) location.reload();
@@ -497,7 +533,9 @@ document.querySelectorAll('form.connect').forEach(f=>{
 document.querySelectorAll('form.disconnect').forEach(f=>{
   f.addEventListener('submit',async e=>{
     e.preventDefault();
-    const r=await fetch('/api/providers/disconnect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:f.dataset.provider})});
+    const r=await fetch('/api/providers/disconnect',
+      {method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({provider:f.dataset.provider})});
     const j=await r.json();
     f.querySelector('.st').textContent=j.ok?'Disconnected.':('Failed: '+(j.error||'unknown'));
     if(j.ok) location.reload();
@@ -539,7 +577,8 @@ document.querySelectorAll('form.disconnect').forEach(f=>{
             except ValueError:
                 count = "locked (encrypted)"
             rows += (
-                f"<tr><td><a href='/sessions/{html.escape(session_id)}'>{html.escape(session_id)}</a></td>"
+                f"<tr><td><a href='/sessions/{html.escape(session_id)}'>"
+                f"{html.escape(session_id)}</a></td>"
                 f"<td>{datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec='seconds')}</td>"
                 f"<td>{path.stat().st_size} bytes</td><td>{html.escape(count)}</td></tr>"
             )
@@ -562,7 +601,15 @@ document.querySelectorAll('form.disconnect').forEach(f=>{
         try:
             events = read_trace_lines(path, self.runtime.fernet)
         except ValueError:
-            self._send_html(200, _page("Session", "<p>This trace is encrypted and the panel is locked — restart the panel and enter the password to view it.</p>", user))
+            self._send_html(
+                200,
+                _page(
+                    "Session",
+                    "<p>This trace is encrypted and the panel is locked — restart "
+                    "the panel and enter the password to view it.</p>",
+                    user,
+                ),
+            )
             return
         rows = "".join(
             f"<tr><td>{html.escape(str(e.get('timestamp', '')))}</td>"
@@ -585,9 +632,15 @@ document.querySelectorAll('form.disconnect').forEach(f=>{
     def _get_learning(self, user: str) -> None:
         stats = self.runtime.baseline_stats()
         if stats is None:
-            body = "<div class='card'><p>No baseline yet — run agent-hunter setup to seed one.</p></div>"
+            body = (
+                "<div class='card'><p>No baseline yet — run agent-hunter setup "
+                "to seed one.</p></div>"
+            )
         elif stats.get("locked"):
-            body = "<div class='card'><p>Baseline is encrypted and locked — restart the panel and enter the password to view it.</p></div>"
+            body = (
+                "<div class='card'><p>Baseline is encrypted and locked — restart "
+                "the panel and enter the password to view it.</p></div>"
+            )
         else:
             top_tools = ", ".join(f"{n} ({c})" for n, c in stats["top_tools"])
             top_seqs = ", ".join("→".join(s) + f" ({c})" for s, c in stats["top_sequences"])
@@ -612,7 +665,8 @@ document.querySelectorAll('form.disconnect').forEach(f=>{
         body += (
             "<div class='card'><h2>Auto-learn log</h2>"
             + (
-                f"<table><tr><th>Time</th><th>Session</th><th>Events</th><th>New tools</th></tr>{rows}</table>"
+                f"<table><tr><th>Time</th><th>Session</th><th>Events</th><th>New tools</th></tr>"
+                f"{rows}</table>"
                 if rows
                 else "<p>No auto-learns yet.</p>"
             )
@@ -633,7 +687,9 @@ document.querySelectorAll('form.disconnect').forEach(f=>{
         js = """
 <script>
 async function post(path, body){
-  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const r=await fetch(path,
+    {method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)});
   return await r.json();
 }
 document.getElementById('save').addEventListener('click',async ()=>{
@@ -647,14 +703,16 @@ document.getElementById('save').addEventListener('click',async ()=>{
 });
 document.getElementById('test').addEventListener('click',async ()=>{
   const j=await post('/api/settings/test-notify',{});
-  document.getElementById('st').textContent=j.ok?('Test sent: '+JSON.stringify(j.results)):('Failed: '+(j.error||'unknown'));
+  document.getElementById('st').textContent=j.ok
+    ?('Test sent: '+JSON.stringify(j.results)):('Failed: '+(j.error||'unknown'));
 });
 document.getElementById('pw').addEventListener('click',async ()=>{
   const j=await post('/api/settings/change-password',{
     old_password:document.getElementById('old_pw').value,
     new_password:document.getElementById('new_pw').value,
     confirm_password:document.getElementById('new_pw2').value});
-  document.getElementById('st2').textContent=j.ok?'Password changed.':('Failed: '+(j.error||'unknown'));
+  document.getElementById('st2').textContent=j.ok?'Password changed.'
+    :('Failed: '+(j.error||'unknown'));
 });
 </script>
 """
@@ -663,11 +721,15 @@ document.getElementById('pw').addEventListener('click',async ()=>{
             "<p>Webhook URLs are secrets — stored encrypted with the rest of the store. "
             "The SMTP password is NEVER stored here; it comes only from the "
             "AGENT_HUNTER_SMTP_PASSWORD environment variable.</p>"
-            "<label>Slack webhook URL</label><input id='slack' style='width:100%' value='" + slack + "'>"
-            "<label>Discord webhook URL</label><input id='discord' style='width:100%' value='" + discord + "'>"
-            "<label>Email recipients (comma-separated)</label><input id='email_to' style='width:100%' value='" + email_to + "'>"
+            "<label>Slack webhook URL</label><input id='slack' style='width:100%' "
+            "value='" + slack + "'>"
+            "<label>Discord webhook URL</label><input id='discord' style='width:100%' "
+            "value='" + discord + "'>"
+            "<label>Email recipients (comma-separated)</label><input id='email_to' "
+            "style='width:100%' value='" + email_to + "'>"
             "<label>SMTP host</label><input id='smtp_host' value='" + smtp_host + "'>"
-            f"<p><label><input type='checkbox' id='auto' {auto}> Auto-notify on Critical/High</label></p>"
+            f"<p><label><input type='checkbox' id='auto' {auto}> "
+            "Auto-notify on Critical/High</label></p>"
             "<p><button id='save'>Save settings</button> "
             "<button id='test' class='sec'>Send test notification</button></p>"
             "<p id='st'></p></div>"
@@ -702,7 +764,13 @@ document.getElementById('pw').addEventListener('click',async ()=>{
             self._send_json(400, {"ok": False, "error": f"validation failed: {reason}"})
             return
         try:
-            save_key(name, key, endpoint=endpoint, deployment=deployment, fernet=self.runtime.fernet)
+            save_key(
+                name,
+                key,
+                endpoint=endpoint,
+                deployment=deployment,
+                fernet=self.runtime.fernet,
+            )
         except ValueError as exc:
             self._send_json(423, {"ok": False, "error": f"credential store is locked: {exc}"})
             return

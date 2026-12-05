@@ -82,7 +82,9 @@ def _print_status() -> None:
     )
     typer.echo(f"  auto-learn: {'on' if learning_cfg.get('auto') else 'off'} "
                f"(gateway default: on; plain hunt: off)")
-    typer.echo(f"  max events learned per session: {learning_cfg.get('max_events_per_session', 200)}")
+    typer.echo(
+        f"  max events learned per session: {learning_cfg.get('max_events_per_session', 200)}"
+    )
     records = read_learning_log(learning_log_path())
     if records:
         last = records[-1]
